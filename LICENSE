@@ -1,0 +1,76 @@
+ReadyToCue License
+
+Copyright (c) 2026 studio dandance (studiodandance@gmail.com)
+All rights reserved.
+ReadyToCue — https://github.com/studiodandance/readytocue
+
+ReadyToCue (the "Software") is free to use, but it is NOT open source.
+studio dandance owns all copyright in the Software. This license lets you use
+it. It does not let you change it, copy it to others, or sell it.
+
+1. Permission to use
+
+   studio dandance grants you a free, worldwide, non-exclusive,
+   non-transferable license to download the Software from the official
+   repository above and to install and use it, without changes, in OBS Studio
+   on any number of computers you or your organization use — for personal,
+   non-profit or commercial work, including commercial broadcasts, live
+   commerce, streams, recordings and productions. You may keep backup copies
+   for your own use. The Software's built-in updater may download official
+   versions from the repository above.
+
+2. What you may not do
+
+   Unless studio dandance gives you written permission first, you may not:
+
+   a. modify, adapt, translate or create derivative works of the Software or
+      any part of its code (changing settings through its own panel is
+      allowed);
+   b. copy the Software to others, re-upload it, mirror it, publish it or
+      distribute it in any form, on its own or inside a bundle, template,
+      scene collection, installer or "script pack";
+   c. sell, rent, lease, sublicense or charge any fee for the Software, or
+      offer it as part of a paid product or service;
+   d. remove or change any copyright notice, license text or attribution in
+      the Software;
+   e. use the names "ReadyToCue" or "studio dandance", or the studio dandance
+      logo, to promote anything other than the official Software.
+
+   Sharing a link to the official repository is always welcome.
+
+3. Source code
+
+   The source code is public so that you can see what the Software does on
+   your computer. Being able to read or download the code does not give you
+   any right beyond Section 1. Forking on GitHub, where GitHub's own terms
+   allow it, does not give you permission to modify, use or distribute the
+   fork outside GitHub.
+
+4. Feedback and contributions
+
+   Bug reports and suggestions are welcome through GitHub issues. If you send
+   studio dandance any suggestion, code or other material, you agree that
+   studio dandance may use, change and publish it under any license, without
+   payment or credit.
+
+5. Ending this license
+
+   This license ends automatically if you break any of its terms. When it
+   ends, you must stop using the Software and delete all copies.
+
+6. No warranty and limit of liability
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+   STUDIO DANDANCE BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+   INCLUDING LOSS OF A BROADCAST, RECORDING OR REVENUE, WHETHER IN AN ACTION
+   OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH
+   THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+7. Language
+
+   A Korean translation is provided in LICENSE.ko.md for convenience. If the
+   two differ, this English text applies.
+
+For permission beyond this license, contact studiodandance@gmail.com.

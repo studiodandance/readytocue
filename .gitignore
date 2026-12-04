@@ -1,0 +1,17 @@
+# 시험·배포 산출물
+out/
+dist/
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+# env / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# misc
+.DS_Store

@@ -1,0 +1,32 @@
+# ReadyToCue — https://github.com/studiodandance/readytocue
+# Copyright (c) 2026 studio dandance (studiodandance@gmail.com). All rights reserved.
+# License: ReadyToCue License (LICENSE) — 무료 사용만 허락, 수정·재배포·판매 금지. 이 표기를 지우지 말 것.
+"""OBS 없이 luajit 으로 도는 Lua 단위 시험 묶음.
+- test_individual.lua: 전체 설정·개별 설정·개별 지정 목록(✕)·속성 창 자동 지정(가짜 obslua = tests/lua/fake_obs.lua)
+- test_utf8.lua: 깨진 UTF-8 거르기(스텁·rtc_upd_store)
+
+실행: pytest tests/test_lua.py   (luajit 필요: brew install luajit)
+"""
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+LUA_DIR = ROOT / "tests" / "lua"
+LUAJIT = shutil.which("luajit")
+
+
+@pytest.mark.skipif(LUAJIT is None, reason="luajit 없음")
+def test_individual_flow() -> None:
+    result = subprocess.run([LUAJIT, str(LUA_DIR / "test_individual.lua"), str(ROOT / "obs"), str(LUA_DIR)],
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "FAIL" not in result.stdout
+
+
+@pytest.mark.skipif(LUAJIT is None, reason="luajit 없음")
+def test_utf8_trim() -> None:
+    result = subprocess.run([LUAJIT, str(LUA_DIR / "test_utf8.lua"), str(ROOT / "obs")], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
