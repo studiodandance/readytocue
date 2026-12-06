@@ -4,6 +4,8 @@
 
 ReadyToCue는 OBS Studio용 무료 Lua 스크립트입니다. 라이브커머스, 예배 송출, e스포츠 쉬는 시간 화면, 토크쇼, 행사 영상 송출처럼 영상 클립을 많이 거는 방송을 위해 만들었습니다.
 
+![ReadyToCue 적용 전후의 OBS 스튜디오 모드: 적용 전에는 미리보기가 비어 있고, 적용 후에는 대기 중인 클립의 첫 화면이 보인다](docs/images/before-after.png)
+
 © 2026 **studio dandance(스튜디오 댄댄스)** · 모든 권리 보유 · 무료 사용 — [라이선스](LICENSE.ko.md) · [인스타그램 @studiodandance](https://www.instagram.com/studiodandance/)
 
 [English README](README.md) · [최신 판 내려받기](https://github.com/studiodandance/readytocue/releases/latest) · [설치 방법](docs/install.ko.md) · [변경 기록](CHANGELOG.md) · [문제 알리기](https://github.com/studiodandance/readytocue/issues)
@@ -65,6 +67,8 @@ ReadyToCue는 '재생을 다시 시작'을 **켠 채로 두고**, 장면이 미�
    맥에서는 아이클라우드 폴더(아이클라우드에 동기화되는 데스크탑·문서 포함)를 피하세요. OBS가 그 안의 파일을 못 여는 일이 있습니다.
 3. OBS **도구 → 스크립트 → +** 에서 맨 위의 **`readytocue/readytocue.lua`** 를 고릅니다. `core/` 안의 파일은 고르지 마세요.
 4. **스튜디오 모드**를 켜고 영상이 있는 장면을 미리보기에 올리면 첫 화면이 나옵니다.
+
+![ReadyToCue를 켠 OBS 스튜디오 모드: 다른 클립이 송출되는 동안 미리보기에 대기 클립의 첫 화면이 보인다](docs/images/studio-mode-with-readytocue.png)
 
 기본값이 OBS 기본값과 같아서, 버튼을 누르기 전에는 기존 영상 설정이 하나도 바뀌지 않습니다.
 

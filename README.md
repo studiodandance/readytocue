@@ -4,6 +4,8 @@
 
 ReadyToCue is a free Lua script for OBS Studio, made for shows that cue many video clips: live commerce, church services, esports breaks, talk shows, event playback.
 
+![OBS Studio Mode without and with ReadyToCue: without it the preview is empty; with it the first frame of the cued clip is shown](docs/images/before-after.png)
+
 © 2026 **studio dandance** · All rights reserved · Free to use — [license](LICENSE) · [Instagram @studiodandance](https://www.instagram.com/studiodandance/)
 
 [한국어 README](README.ko.md) · [Download the latest version](https://github.com/studiodandance/readytocue/releases/latest) · [Install guide](docs/install.md) · [Changelog](CHANGELOG.md) · [Report a problem](https://github.com/studiodandance/readytocue/issues)
@@ -65,6 +67,8 @@ ReadyToCue keeps "Restart playback" **on**, and only puts the first frame on scr
    On macOS avoid iCloud folders (Desktop/Documents if they sync to iCloud) — OBS sometimes cannot open files there.
 3. In OBS: **Tools → Scripts → +**, choose the top-level **`readytocue/readytocue.lua`**. Do not choose anything inside `core/`.
 4. Turn on **Studio Mode** and put a scene with videos in the preview — their first frames appear.
+
+![OBS Studio Mode with ReadyToCue: the cued clip's first frame in the preview while another clip is on Program](docs/images/studio-mode-with-readytocue.png)
 
 The default settings match OBS's own defaults, so nothing about your existing videos changes until you press a button.
 
