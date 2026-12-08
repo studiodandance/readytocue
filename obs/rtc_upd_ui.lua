@@ -5,7 +5,8 @@
 -- (auto-chroma obs/ac_upd_ui.lua 에서 이식, 2026-12-03. 자동 적용 정책으로 바꿈: 자동 업데이트 켜면 확인 즉시 받아 두고 다음 시작 때 적용)
 -- 묶음: 현재 판 · 상태 줄(새 판 번호·게시 날짜·바뀐 점 요약) · `업데이트` · `버전 확인` · `자동 업데이트` · `이전 판으로 (다음 시작 때)`.
 -- `업데이트` 는 `버전 확인`(또는 자동 확인)이 더 높은 판을 찾았을 때만 켜진다(M.can_update).
--- OBS 스크립트 속성 창은 버튼을 누르거나 창을 다시 열 때만 새로 그려지므로(properties-view ReloadProperties), 확인 결과는 버튼을 한 번 더 누르면 보인다.
+-- OBS 스크립트 속성 창은 버튼을 누르거나 창을 다시 열 때만 새로 그려진다(properties-view ReloadProperties). 그래서 창을 열 때 미리 확인해 두고(rtc_upd prefetch)
+--   '버전 확인'은 그 결과를 바로 보여 준다. 버튼 안에서 결과를 기다리면 Lua 타이머가 그래픽 스레드에서 같은 스크립트 잠금을 기다려 화면 그리기가 멈추므로 기다리지 않는다.
 -- 받기·풀기·타이머는 rtc_upd 만 한다(이 모듈에는 타이머·그래픽·파일 직접 접근 0). obs_data 쓰기는 속성 만들기·버튼 콜백(UI 스레드)에서만 한다.
 -- 방송 이벤트(UI 스레드)는 깃발만 바꾼다. 확인 시각 검사(on_event)는 이벤트 + CHECK_POLL_MS 타이머로 부른다(조용한 OBS 에서도 확인되게).
 -- 사용: ui = require("rtc_upd_ui").new(env)  → ui.defaults(settings) · ui.update(settings) · ui.load(settings) · ui.build(props, settings) · ui.unload()
@@ -148,6 +149,8 @@ function M.new(env)
     obs.obs_properties_add_button(group, KEY.rollback, LABEL.rollback, on_rollback)
     obs.obs_properties_add_group(props, KEY.group, LABEL.group, obs.OBS_GROUP_NORMAL, group)
     obs.obs_property_set_enabled(press, refresh())   -- 버튼을 누르면(true 를 돌려줌) OBS 가 창을 다시 그리며 여기서 다시 정한다
+    -- 창을 그린 뒤 미리 확인해 둔다(글은 그리기 전 것 그대로 — 열자마자 '확인 중'이 뜨지 않게). 결과는 '버전 확인'을 누르면 바로 보인다
+    if st.upd ~= nil then st.upd.prefetch() end
   end
   function ui.unload()
     if st.event_on then obs.obs_frontend_remove_event_callback(on_event) end

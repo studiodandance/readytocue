@@ -90,32 +90,32 @@ end
 local function press_enabled(props) return obs.obs_properties_get(props, "upd_press").enabled end
 local function status() return obs.obs_data_get_string(cfg, "upd_status") end
 
--- 1) 처음: 아직 확인 안 함 → '업데이트' 꺼짐
+-- 1) 스크립트 창을 열면(자동 업데이트 켬) 뒤에서 미리 확인한다. 열자마자 '확인 중'이 뜨지는 않는다
 local props = open_window()
 check("버튼 이름: 버전 확인·업데이트", obs.obs_properties_get(props, "upd_check").desc == T.t("upd_check") and T.t("upd_check") == "버전 확인"
   and obs.obs_properties_get(props, "upd_press").desc == "업데이트")
 check("처음에는 '업데이트' 꺼짐", press_enabled(props) == false)
+check("창을 열면 미리 확인함", count_started("manifest") == 1)
+check("열자마자 '확인 중'이 뜨지 않음", status() == T.t("upd_idle"), status())
+run_timers()   -- 미리 한 확인이 끝남(실제로는 1초쯤)
+check("미리 한 확인은 자동 업데이트가 켜져 있어도 팩을 받지 않음", count_started("pack") == 0)
 
--- 2) '버전 확인' → 확인 중(창은 아직 결과를 모름) → 결과가 오면 다시 눌러 볼 때 '업데이트' 켜짐. 자동 업데이트가 켜져 있어도 받지 않는다
+-- 2) '버전 확인'을 누르면 바로 결과 + 새 판이면 '업데이트' 켜짐
 obs.click(props, "upd_check")
-check("버전 확인을 누르면 매니페스트를 받음", count_started("manifest") == 1)
-props = open_window()
-check("확인 중에는 '업데이트' 꺼짐·확인 중 안내", press_enabled(props) == false and status() == T.t("upd_checking"), status())
-run_timers()
-check("손으로 확인하면 자동 업데이트가 켜져 있어도 팩을 받지 않음", count_started("pack") == 0)
-obs.click(props, "upd_check")
-check("방금 확인했으면 다시 받지 않음", count_started("manifest") == 1)
-props = open_window()
-check("새 판이 있으면 '업데이트' 켜짐", press_enabled(props) == true)
+check("버전 확인을 누르면 새로 받지 않고 바로 결과", count_started("manifest") == 1)
 check("상태 줄에 새 판·업데이트 안내", status():find("v" .. NEWER, 1, true) ~= nil and status():find("'업데이트'", 1, true) ~= nil, status())
+props = open_window()   -- 버튼이 true 를 돌려주면 OBS 가 창을 다시 그린다
+check("새 판이 있으면 '업데이트' 켜짐", press_enabled(props) == true)
+check("다시 그려도 또 확인하지 않음", count_started("manifest") == 1)
 
--- 3) '업데이트' → 팩을 받음, 받는 동안 '업데이트' 꺼짐
+-- 3) '업데이트' → 팩을 받음, 받는 동안 '업데이트' 꺼짐 + 다시 켜라는 안내
 obs.click(props, "upd_press")
 check("업데이트를 누르면 팩을 받음", count_started("pack") == 1)
 props = open_window()
 check("받는 동안 '업데이트' 꺼짐", press_enabled(props) == false)
+check("받는 동안 다시 켜라는 안내", status() == T.t("upd_downloading") and status():find("다시 켜면", 1, true) ~= nil, status())
 
--- 4) 받는 중에 '버전 확인'을 누르면 새로 받지 않고 진행 상태만 보여 준다
+-- 4) 받는 중에 '버전 확인'을 누르면 새로 받지 않는다
 local job_count = #started
 obs.click(props, "upd_check")
 check("받는 중에는 버전 확인이 새로 받지 않음", #started == job_count)
@@ -138,7 +138,7 @@ run_timers()   -- 매니페스트 끝 → 자동 업데이트 켬이면 팩 받�
 check("자동 확인은 새 판을 바로 받아 둠", count_started("pack") == 1)
 ui2.unload()
 
--- 6) 최신이면 '최신 판' 안내, '업데이트' 꺼짐
+-- 6) 자동 업데이트를 끄면 창을 열어도 접속하지 않는다. '버전 확인'을 누르면 확인하고, 다음 누름부터 바로 결과(최신이면 '최신 판')
 state = fresh_state()
 published = RUNNING
 started = {}
@@ -148,20 +148,51 @@ local ui3 = upd_ui.new({ obs = obs, dir = "/upd3", now = function() return now_s
   fs = { mkdirs = function() return true end, remove = function() end, read = function() return "" end } })
 local cfg3 = obs.new_data()
 ui3.defaults(cfg3)
+obs.obs_data_set_bool(cfg3, "upd_auto_check", false)
 ui3.load(cfg3)
 cfg = cfg3
 local p3 = obs.obs_properties_create()
 ui3.build(p3, cfg3)
+check("자동 업데이트를 끄면 창을 열어도 확인하지 않음", count_started("manifest") == 0)
 obs.click(p3, "upd_check")
+check("버전 확인을 누르면 확인 시작('확인 중')", count_started("manifest") == 1 and status() == T.t("upd_checking"), status())
 run_timers()
+now_s = now_s + 120
+obs.click(p3, "upd_check")
+check("확인이 끝난 뒤 누르면 결과: 최신 판", count_started("manifest") == 1 and status() == T.t("upd_latest", RUNNING), status())
 p3 = obs.obs_properties_create()
 ui3.build(p3, cfg3)
-check("최신이면 '최신 판입니다' 안내", status() == T.t("upd_latest", RUNNING), status())
 check("최신이면 '업데이트' 꺼짐", press_enabled(p3) == false)
-now_s = now_s + 31
+now_s = now_s + 600
 obs.click(p3, "upd_check")
-check("30초가 지나면 버전 확인이 다시 확인함", count_started("manifest") == 2, count_started("manifest"))
+check("10분이 지나면 버전 확인이 다시 확인함", count_started("manifest") == 2, count_started("manifest"))
 ui3.unload()
+
+-- 6-2) 확인에 실패하면 다음 누름에서 바로 다시 확인한다
+state = fresh_state()
+started = {}
+timers = {}
+local fail_once = true
+fake_net.poll = function() if fail_once then fail_once = false; return "failed", "network down" end return "done" end
+local ui4 = upd_ui.new({ obs = obs, dir = "/upd4", now = function() return now_s end, core_version = RUNNING, obs_version = "32.2.2",
+  stub_version = 1, code_dir = "/rtc/core", store = fake_store, net = fake_net, manifest = fake_manifest,
+  fs = { mkdirs = function() return true end, remove = function() end, read = function() return "" end } })
+local cfg4 = obs.new_data()
+ui4.defaults(cfg4)
+obs.obs_data_set_bool(cfg4, "upd_auto_check", false)
+ui4.load(cfg4)
+cfg = cfg4
+local p4 = obs.obs_properties_create()
+ui4.build(p4, cfg4)
+obs.click(p4, "upd_check")
+run_timers()
+obs.click(p4, "upd_check")
+check("실패 뒤 누르면 다시 확인함", count_started("manifest") == 2, count_started("manifest"))
+run_timers()
+obs.click(p4, "upd_check")
+check("다시 확인에 성공하면 결과를 보여 줌", status() == T.t("upd_latest", RUNNING), status())
+ui4.unload()
+fake_net.poll = function() return "done" end
 
 -- 7) 받아 둔 판이 있으면 다시 켜라는 안내가 먼저, 순수 함수 확인
 check("받아 둔 판(지금과 다름) → 다시 켜기 대상", upd_ui.pending_version("1.2.0", { active = "1.2.1" }) == "1.2.1")

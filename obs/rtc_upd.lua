@@ -21,8 +21,9 @@ M.STABLE_MANIFEST_URL = "https://github.com/studiodandance/readytocue/releases/l
 local DEFAULTS = { net = net, store = store, manifest = manifest, fs = fs, compile = loadstring }
 local FIRST_DELAY_S, CHECK_INTERVAL_S = 60, 6 * 3600
 local TICK_MS, VERIFY_DELAY_MS = 200, 30000
--- '버전 확인'을 이 시간 안에 다시 누르면 새로 확인하지 않고 방금 결과를 보여 준다(속성 창은 저절로 새로 그려지지 않아 결과를 보려면 한 번 더 누른다)
-local RECENT_CHECK_S = 30
+-- 이 시간 안에 이번 세션에서 확인한 결과가 있으면 '버전 확인'은 새로 확인하지 않고 바로 그 결과를 보여 준다.
+-- 스크립트 창을 열 때(자동 업데이트 켬) 미리 확인해 두므로 보통은 누르자마자 결과가 보인다(창은 버튼·다시 열기 때만 다시 그려짐)
+local FRESH_CHECK_S = 600
 local WHY_NOT_NEWER = "old"   -- rtc_upd_manifest.check 의 '지금 판보다 높지 않음' 코드
 local DL_DIR, MANIFEST_PART, PACK_PART, SESSION_FILE = "dl", "manifest.part", "pack.part", "session.txt"
 local PHASE_IDLE, PHASE_MANIFEST, PHASE_PACK, PHASE_UNPACK = "idle", "manifest", "pack", "unpack"
@@ -58,6 +59,7 @@ function M.new(user_env)
   end
   local function record_check(err, extra)
     st.last_check = env.now()
+    st.result_at = err == nil and st.last_check or nil   -- 이번 세션에서 확인에 성공한 시각(실패면 다시 누를 때 새로 확인)
     mutate(function(s) s.last_check, s.last_error = st.last_check, err or ""; if extra then extra(s) end end)
   end
   local function go_idle(text)
@@ -199,11 +201,19 @@ function M.new(user_env)
     abort_work()
     go_idle(TEXT.stopped)
   end
-  -- '버전 확인' 버튼. 돌려줌: true(확인 시작) | false(방금 확인함 — 그 결과를 보여 줌) | nil, 사유(진행 중·내려감)
+  local function has_fresh_result()
+    return st.result_at ~= nil and st.text ~= "" and env.now() - st.result_at < FRESH_CHECK_S
+  end
+  -- '버전 확인' 버튼. 돌려줌: true(확인 시작) | false(최근 결과를 바로 보여 줌) | nil, 사유(진행 중·내려감)
   function u.check_now()
     if st.unloaded then return nil, TEXT.unloaded end
     if st.phase ~= PHASE_IDLE then return nil, TEXT.working end
-    if st.last_check ~= nil and env.now() - st.last_check < RECENT_CHECK_S then return false end
+    if has_fresh_result() then return false end
+    return start_manifest(false, true)
+  end
+  -- 스크립트 창을 열 때 미리 확인(받지는 않음). 자동 업데이트를 끈 사람에게는 창을 연다고 접속하지 않는다. 방송·녹화 중에는 하지 않는다
+  function u.prefetch()
+    if st.unloaded or not st.auto_check or st.busy or st.phase ~= PHASE_IDLE or has_fresh_result() then return false end
     return start_manifest(false, true)
   end
   function u.press_update()   -- UI 스레드의 버튼 콜백: 시작만 하고 무거운 일은 틱이 한다

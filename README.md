@@ -115,7 +115,7 @@ One button per custom video: `✕ name — differences` (for example `✕ Intro 
 
 ### Updates
 
-Current version, status, **Check version**, **Update**, **Automatic updates** (default on), **Roll back (on next start)**. **Check version** looks for a newer release; if there is one, **Update** turns on and downloads it (it takes effect the next time OBS starts). OBS doesn't refresh a script's settings window by itself, so press **Check version** again (or reopen the window) to see the result. See [Automatic updates](#automatic-updates--what-it-does).
+Current version, status, **Check version**, **Update**, **Automatic updates** (default on), **Roll back (on next start)**. **Check version** looks for a newer release; if there is one, **Update** turns on and downloads it (it takes effect the next time OBS starts). With automatic updates on, ReadyToCue checks in the background when you open the script's settings, so **Check version** shows the result right away. (OBS doesn't refresh a script's settings window by itself; with automatic updates off, press **Check version** once more after a moment to see the result.) See [Automatic updates](#automatic-updates--what-it-does).
 
 ### Bottom of the panel
 
@@ -175,7 +175,7 @@ Automatic updates are **on by default**. Turn them off with **Automatic updates*
 - **What it checks:** the manifest lists every file with its size and SHA-256. The download is unpacked into the install folder's `update/` folder only if every check passes.
 - **When it switches:** the new version is used the **next time OBS starts**. Nothing changes in the middle of a session.
 - **If it fails:** if the new version fails to start or throws an error, the next start goes back to the previous version automatically, and that version is not offered again.
-- **Checking by hand:** **Check version** only checks; it doesn't download even when automatic updates are on. Press **Update** to download.
+- **Checking by hand:** **Check version** only checks; it doesn't download even when automatic updates are on. Press **Update** to download. With automatic updates on, opening the script's settings also checks once in the background (at most every 10 minutes); with them off, nothing is checked until you press **Check version**.
 - **By hand:** **Roll back (on next start)** returns to the previous version. An empty file named `disable` in `update/` always starts the bundled `core/` version.
 - **Honest limit:** SHA-256 protects against broken downloads, not against someone taking over this GitHub repository. If that matters to you, turn automatic updates off and update by hand from Releases.
 
