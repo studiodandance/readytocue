@@ -43,10 +43,13 @@ M.LIST_SEPARATOR = " · "
 M.HOTKEY_APPLY_ALL = "readytocue.apply_all"
 M.HOTKEY_PRIME_ALL = "readytocue.prime_all"
 
--- 첫 화면 띄우기 시간표(ms). 처음 여는 파일은 재생 스레드가 뜨면서 일시정지를 풀어 버리므로(media.c mp_media_reset) 두 번 더 멈춘다
-M.TICK_MS = 100
-M.SCAN_EVERY_TICKS = 3
-M.PRIME_STEPS_MS = { 0, 250, 700 }
+-- 첫 화면 띄우기 점검 간격(ms). 처음 여는 파일은 재생 스레드가 뜨면서 일시정지를 풀어 버리므로(media.c mp_media_reset)
+-- 1프레임(33ms)마다 커서를 보고 움직이면 바로 다시 멈춘다. 미리보기 장면 찾기는 SCAN_EVERY_TICKS 틱마다(약 0.3초)
+M.TICK_MS = 33
+M.SCAN_EVERY_TICKS = 9
+M.PRIME_WATCH_MS = 1000     -- 첫 화면을 띄운 뒤 이 시간 동안 매 점검마다 재생되는지 본다
+M.PRIME_PLAYING_MS = 60     -- 커서가 이보다 크고 늘고 있으면 재생 중(멈춘 뒤 커서는 0~2프레임 사이에서 흔들림)
+M.PRIME_SETTLE_CHECKS = 1   -- 다시 멈춘 뒤 커서가 이만큼 연속 작으면 0초 화면이 잡힌 것 → 쌓인 프레임 비우기
 M.PRIME_COOLDOWN_MS = 1500
 M.PRIME_MAX_FAILS = 3
 M.NS_PER_MS = 1000000

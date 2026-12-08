@@ -4,6 +4,7 @@
 -- rtc_prime.lua — 송출 전 미디어에 첫 화면 띄우기, 끝난 미디어를 첫 화면으로 되감기
 -- 방식: 재생(restart) → 일시정지 → 0초로 이동. 일시정지 중 이동하면 OBS 가 그 프레임을 바로 그린다(media.c seek_to → v_seek_cb).
 -- 송출로 넘어가면 OBS 의 activate → restart 가 재생 스레드를 재설정해 일시정지가 풀리고 처음부터 재생된다.
+-- 그때 OBS 가 화면을 비우며 생기는 검은 1프레임은 띄워 둔 0초 화면으로 덮는다(M.arm_cover).
 -- 대상: 스튜디오 모드 미리보기 장면 안에서 눈이 켜진 미디어만(장면 속 장면·그룹 포함).
 --   멀티뷰·프로젝터에만 보이는 다른 장면의 영상은 열지 않는다(영상마다 메모리·CPU 를 쓰므로).
 local obs = obslua
@@ -13,10 +14,12 @@ local S = require("rtc_sources")
 
 local M = {}
 
-local jobs = {}            -- uuid -> { step, started_ms, rewind }
+local jobs = {}            -- uuid -> { step, started_ms, rewind, cursor, flush, calm, flushed }
 local last_prime_ms = {}   -- uuid -> 마지막으로 첫 화면을 띄운 시각
 local fails = {}           -- uuid -> 띄웠는데 곧바로 다시 빈 횟수(파일 오류로 무한 반복 방지)
 local tick_count = 0
+local covers = {}           -- uuid -> true: 송출로 나가며 다시 시작할 때 첫 화면으로 덮을 소스
+local hooked = {}           -- uuid -> true: media_restart 신호를 이미 연결한 소스
 
 local function file_settings(source)
   return U.with_settings(source, function(data)
@@ -90,21 +93,44 @@ local function pause_at_start(source)
   obs.obs_source_media_set_time(source, 0)
 end
 
--- 한 단계 진행. 돌려줌: 일을 계속할지
+-- 한 번 점검. 돌려줌: 일을 계속할지
+-- 처음 여는 파일은 재생 스레드가 파일을 다 연 뒤 일시정지를 풀어 버린다(media.c mp_media_reset 의 pause = false).
+-- 그래서 띄운 뒤 PRIME_WATCH_MS 동안 커서를 보고, 움직이면 바로 다시 멈춘다
 local function step_job(uuid, job, source, now)
   if not obs.obs_source_showing(source) then return false end
   if not job.rewind and obs.obs_source_active(source) then return false end   -- 그새 송출로 나갔으면 OBS 재생에 맡긴다
-  if now - job.started_ms < C.PRIME_STEPS_MS[job.step] then return true end
   if job.step == 1 then
     obs.obs_source_media_restart(source)
     pause_at_start(source)
-  elseif obs.obs_source_media_get_state(source) == obs.OBS_MEDIA_STATE_PAUSED then
-    pause_at_start(source)   -- 멱등. 사용자가 그새 재생을 눌렀으면(PLAYING) 건드리지 않는다
-  else
-    return false
+    job.step = 2
+    return true
   end
-  job.step = job.step + 1
-  if job.step <= #C.PRIME_STEPS_MS then return true end
+  if obs.obs_source_media_get_state(source) ~= obs.OBS_MEDIA_STATE_PAUSED then return false end   -- 사용자가 재생을 눌렀으면 손대지 않는다
+  local cursor = obs.obs_source_media_get_time(source)
+  local playing = job.cursor ~= nil and cursor > job.cursor and cursor > C.PRIME_PLAYING_MS
+  job.cursor = cursor
+  if playing then
+    pause_at_start(source)
+    job.flush, job.calm = true, 0
+    return true
+  end
+  -- 재생 중 쌓인 프레임은 0초로 옮겨도 남아 있다가 늦게 그려진다(obs-source.c async_frames) → 비우고 0초 화면을 다시 보인다
+  if job.flush then
+    job.calm = cursor <= C.PRIME_PLAYING_MS and job.calm + 1 or 0   -- 0초 화면이 실제로 잡혔을 때만 센다
+    if job.calm >= C.PRIME_SETTLE_CHECKS then
+      obs.obs_source_output_video(source, nil)
+      obs.obs_source_show_preloaded_video(source)
+      job.flush, job.flushed = false, true
+      U.log("flushed queued frames: %s", obs.obs_source_get_name(source))
+    end
+  elseif job.flushed and obs.obs_source_get_width(source) == 0 then
+    -- 비울 때 보일 화면이 아직 없었으면 빈 채로 남는다(async_active 꺼짐) → 0초로 다시 옮기고 그 화면을 보인다
+    pause_at_start(source)
+    obs.obs_source_show_preloaded_video(source)
+    U.log("blank after flush, showing again: %s", obs.obs_source_get_name(source))
+    if now - job.started_ms < C.PRIME_WATCH_MS * 2 then return true end
+  end
+  if now - job.started_ms < C.PRIME_WATCH_MS then return true end
   last_prime_ms[uuid] = now
   U.log("first frame shown: %s", obs.obs_source_get_name(source))
   return false
@@ -172,8 +198,36 @@ function M.prime_all()
   return count
 end
 
+-- 송출로 나갈 때 검은 프레임 덮기.
+-- OBS 는 '활성화되면 다시 시작'에서 다시 시작을 다음 틱으로 미뤘다가(media action) 처리하면서 화면을 비우고
+-- (obs-ffmpeg-source.c ffmpeg_source_start → obs_source_output_video NULL) 첫 프레임을 풀 때까지 검은 화면이 1프레임 나간다.
+-- 첫 화면을 띄워 둔 소스는 0초 화면이 저장돼 있으므로(seek 때) 그 소스의 media_restart 신호(비운 직후, 그리기 전)에서 다시 보인다
+local function on_media_restart(cd)
+  local source = obs.calldata_source(cd, "source")
+  local uuid = obs.obs_source_get_uuid(source)
+  if not covers[uuid] then return end
+  covers[uuid] = nil
+  if obs.obs_source_active(source) then obs.obs_source_show_preloaded_video(source) end
+end
+
+-- source_activate 신호에서 부른다(아직 다시 시작 전이라 커서·상태는 미리보기 때 그대로)
+function M.arm_cover(cfg, source)
+  if not obs.obs_data_get_bool(cfg, C.K_FIRST_FRAME) then return end
+  local has_file, restarts = file_settings(source)
+  if not (has_file and restarts) then return end
+  if obs.obs_source_media_get_state(source) ~= obs.OBS_MEDIA_STATE_PAUSED then return end
+  if obs.obs_source_media_get_time(source) > C.PRIME_PLAYING_MS then return end   -- 0초에 멈춰 있던 것만(다른 곳에 멈춘 소스는 저장된 화면이 다름)
+  local uuid = obs.obs_source_get_uuid(source)
+  if not hooked[uuid] then
+    obs.signal_handler_connect(obs.obs_source_get_signal_handler(source), "media_restart", function(c) U.safe(on_media_restart, c) end)
+    hooked[uuid] = true
+  end
+  covers[uuid] = true
+end
+
+-- hooked 는 지우지 않는다(신호 연결은 소스가 없어질 때까지 남으므로 다시 연결하면 두 번 불린다)
 function M.reset()
-  jobs, last_prime_ms, fails = {}, {}, {}
+  jobs, last_prime_ms, fails, covers = {}, {}, {}, {}
 end
 
 return M

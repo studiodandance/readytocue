@@ -130,6 +130,13 @@ local function on_source_update(cd)
   end
 end
 
+local function on_source_activate(cd)
+  if cfg == nil or collection_loading then return end
+  local source = obs.calldata_source(cd, "source")
+  if not U.is_media(source) then return end
+  P.arm_cover(cfg, source)
+end
+
 local function on_frontend_event(event)
   if event == obs.OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING then
     collection_loading = true
@@ -244,6 +251,7 @@ function script_load(settings)
   register_hotkey(C.HOTKEY_PRIME_ALL, T.t("hotkey_prime_all"), prime_all)
   obs.signal_handler_connect(obs.obs_get_signal_handler(), "source_create", function(cd) U.safe(on_source_create, cd) end)
   obs.signal_handler_connect(obs.obs_get_signal_handler(), "source_update", function(cd) U.safe(on_source_update, cd) end)
+  obs.signal_handler_connect(obs.obs_get_signal_handler(), "source_activate", function(cd) U.safe(on_source_activate, cd) end)
   if not collection_loading then S.remember_all() end
   obs.obs_frontend_add_event_callback(function(event) U.safe(on_frontend_event, event) end)
   obs.timer_add(function() U.safe(tick) end, C.TICK_MS)
