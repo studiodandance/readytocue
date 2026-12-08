@@ -115,12 +115,12 @@ One button per custom video: `✕ name — differences` (for example `✕ Intro 
 
 ### Updates
 
-Current version, status, **Check version**, **Update**, **Automatic updates** (default on), **Roll back (on next start)**. **Check version** looks for a newer release; if there is one, **Update** turns on and downloads it (it takes effect the next time OBS starts). With automatic updates on, ReadyToCue checks in the background when you open the script's settings, so **Check version** shows the result right away. (OBS doesn't refresh a script's settings window by itself; with automatic updates off, press **Check version** once more after a moment to see the result.) See [Automatic updates](#automatic-updates--what-it-does).
+Current version, status, **Check version**, **Update**, **Automatic updates** (default on), **Roll back (on next start)**. **Check version** looks for a newer release; if there is one, **Update** turns on and downloads it (it takes effect the next time OBS starts). With automatic updates on, ReadyToCue checks in the background the first time you open the script's settings after starting OBS, so **Check version** then shows the result right away. (OBS doesn't refresh a script's settings window by itself; with automatic updates off, press **Check version** once more after a moment to see the result.) See [Automatic updates](#automatic-updates--what-it-does).
 
 ### Bottom of the panel
 
 - **Result** — what the last action did.
-- **Refresh lists** — press after adding, removing or renaming sources so the Source list and the custom list are up to date.
+- **Refresh lists** (at the top of the custom list) — OBS doesn't redraw a script's window by itself, so changes made elsewhere (a video's Properties window, adding, removing or renaming sources) show up when you change anything in this window — any checkbox, the Source dropdown or any button — or press **Refresh lists**.
 
 ### Hotkeys
 
@@ -175,7 +175,7 @@ Automatic updates are **on by default**. Turn them off with **Automatic updates*
 - **What it checks:** the manifest lists every file with its size and SHA-256. The download is unpacked into the install folder's `update/` folder only if every check passes.
 - **When it switches:** the new version is used the **next time OBS starts**. Nothing changes in the middle of a session.
 - **If it fails:** if the new version fails to start or throws an error, the next start goes back to the previous version automatically, and that version is not offered again.
-- **Checking by hand:** **Check version** only checks; it doesn't download even when automatic updates are on. Press **Update** to download. With automatic updates on, opening the script's settings also checks once in the background (at most every 10 minutes); with them off, nothing is checked until you press **Check version**.
+- **Checking by hand:** **Check version** only checks; it doesn't download even when automatic updates are on. Press **Update** to download. With automatic updates on, the first time you open the script's settings after starting OBS it also checks once in the background; with them off, nothing is checked until you press **Check version**.
 - **By hand:** **Roll back (on next start)** returns to the previous version. An empty file named `disable` in `update/` always starts the bundled `core/` version.
 - **Honest limit:** SHA-256 protects against broken downloads, not against someone taking over this GitHub repository. If that matters to you, turn automatic updates off and update by hand from Releases.
 
@@ -193,7 +193,7 @@ readytocue/
 
 - **Studio Mode only.** Outside Studio Mode there is no preview scene, so no first frames are shown. Global and per-source settings work in both modes.
 - **Custom is per video, not per option.** If you change one option of a video in its Properties window, the whole video becomes custom and stops following the global settings. Press ✕ to make it follow them again.
-- **Lists need a refresh** after adding, removing or renaming sources (press **Refresh lists**). The custom mark is stored with the source itself, so renaming never loses it.
+- **The window doesn't redraw by itself.** After changing videos elsewhere, touch anything in the ReadyToCue window or press **Refresh lists** to see the up-to-date lists. Closing and reopening the Scripts window does not redraw it (OBS only hides it). The custom mark is stored with the source itself, so renaming never loses it.
 - **Memory used by first frames is not returned** until the video file is closed (for example by "Close file when inactive" after the video has been live).
 - **Linux is not tested yet.**
 

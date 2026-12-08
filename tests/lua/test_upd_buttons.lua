@@ -104,14 +104,14 @@ check("미리 한 확인은 자동 업데이트가 켜져 있어도 팩을 받�
 obs.click(props, "upd_check")
 check("버전 확인을 누르면 새로 받지 않고 바로 결과", count_started("manifest") == 1)
 check("상태 줄에 새 판·업데이트 안내", status():find("v" .. NEWER, 1, true) ~= nil and status():find("'업데이트'", 1, true) ~= nil, status())
-props = open_window()   -- 버튼이 true 를 돌려주면 OBS 가 창을 다시 그린다
-check("새 판이 있으면 '업데이트' 켜짐", press_enabled(props) == true)
-check("다시 그려도 또 확인하지 않음", count_started("manifest") == 1)
+-- 버튼이 true 를 돌려주면 OBS 는 속성을 새로 만들지 않고 같은 속성으로 다시 그린다(RefreshProperties). 그래서 같은 props 로 본다
+check("새 판이 있으면 '업데이트' 켜짐(창을 다시 열지 않아도)", press_enabled(props) == true)
+props = open_window()
+check("창을 다시 열어도 켜져 있고 또 확인하지 않음", press_enabled(props) == true and count_started("manifest") == 1)
 
 -- 3) '업데이트' → 팩을 받음, 받는 동안 '업데이트' 꺼짐 + 다시 켜라는 안내
 obs.click(props, "upd_press")
 check("업데이트를 누르면 팩을 받음", count_started("pack") == 1)
-props = open_window()
 check("받는 동안 '업데이트' 꺼짐", press_enabled(props) == false)
 check("받는 동안 다시 켜라는 안내", status() == T.t("upd_downloading") and status():find("다시 켜면", 1, true) ~= nil, status())
 
@@ -160,8 +160,6 @@ run_timers()
 now_s = now_s + 120
 obs.click(p3, "upd_check")
 check("확인이 끝난 뒤 누르면 결과: 최신 판", count_started("manifest") == 1 and status() == T.t("upd_latest", RUNNING), status())
-p3 = obs.obs_properties_create()
-ui3.build(p3, cfg3)
 check("최신이면 '업데이트' 꺼짐", press_enabled(p3) == false)
 now_s = now_s + 600
 obs.click(p3, "upd_check")
@@ -193,6 +191,26 @@ obs.click(p4, "upd_check")
 check("다시 확인에 성공하면 결과를 보여 줌", status() == T.t("upd_latest", RUNNING), status())
 ui4.unload()
 fake_net.poll = function() return "done" end
+
+-- 6-3. 업데이트 묶음을 건드리면 창의 다른 부분(개별 지정 목록)도 다시 만들게 알린다(env.on_touch)
+state = fresh_state()
+started = {}
+timers = {}
+local touched = 0
+local ui5 = upd_ui.new({ obs = obs, dir = "/upd5", now = function() return now_s end, core_version = RUNNING, obs_version = "32.2.2",
+  stub_version = 1, code_dir = "/rtc/core", store = fake_store, net = fake_net, manifest = fake_manifest, on_touch = function() touched = touched + 1 end,
+  fs = { mkdirs = function() return true end, remove = function() end, read = function() return "" end } })
+local cfg5 = obs.new_data()
+ui5.defaults(cfg5)
+ui5.load(cfg5)
+cfg = cfg5
+local p5 = obs.obs_properties_create()
+ui5.build(p5, cfg5)
+obs.click(p5, "upd_check")
+check("버전 확인을 누르면 목록도 다시 만들게 알림", touched == 1, touched)
+local auto5 = obs.obs_properties_get(p5, "upd_auto_check")
+check("자동 업데이트 체크박스를 바꾸면 창을 다시 그리고 알림", auto5.modified ~= nil and auto5.modified(p5, auto5, cfg5) == true and touched == 2, touched)
+ui5.unload()
 
 -- 7) 받아 둔 판이 있으면 다시 켜라는 안내가 먼저, 순수 함수 확인
 check("받아 둔 판(지금과 다름) → 다시 켜기 대상", upd_ui.pending_version("1.2.0", { active = "1.2.1" }) == "1.2.1")

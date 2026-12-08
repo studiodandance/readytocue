@@ -5,6 +5,11 @@
 Add each new version at the top as `## <version> — <YYYY-MM-DD>`. Up to three `- ` lines (80 characters each) are shown in OBS as the update note.
 한국어: 각 판의 설명은 GitHub 릴리스 노트에 영어·한국어로 함께 적습니다.
 
+## 1.2.4 — 2026-12-08
+- Fix: "Update" now turns on as soon as a new version is found
+- Custom list updates when you touch anything in the window
+- "Refresh lists" moved to the top of the custom list
+
 ## 1.2.3 — 2026-12-08
 - "Check version" now shows the result right away (checked when you open it)
 - Fix: pressing it again no longer starts over at "Checking…"

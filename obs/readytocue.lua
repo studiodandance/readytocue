@@ -69,7 +69,7 @@ if RTC_STUB_VERSION ~= nil then
   local install_dir = script_path():gsub("[/\\]$", "")
   local ok, mod = pcall(require, "rtc_upd_ui")
   if ok then ok, mod = pcall(mod.new, { obs = obs, dir = install_dir .. "/update", code_dir = RTC_CODE_DIR,
-    core_version = V.VERSION, stub_version = RTC_STUB_VERSION, now = os.time }) end
+    core_version = V.VERSION, stub_version = RTC_STUB_VERSION, now = os.time, on_touch = R.touch }) end
   if ok then upd_ui = mod else U.warn("could not load the updater: %s", tostring(mod)) end
 end
 local function with_updater(method, ...)
@@ -152,20 +152,21 @@ local function on_frontend_event(event)
 end
 
 -- ================= 속성 창 =================
-local function button(fn)
-  return function()
+local function button(fn)   -- 누르면 개별 지정 목록도 같이 다시 만든다(R.touch)
+  return function(p)
     U.safe(fn)
-    return true
+    return R.touch(p)
   end
 end
 
 local function add_defaults_group(props)
   local group = obs.obs_properties_create()
   for _, opt in ipairs(C.BOOL_OPTIONS) do
-    obs.obs_properties_add_bool(group, C.K_DEFAULT_PREFIX .. opt.key, T.t("label_" .. opt.key))
+    R.watch(obs.obs_properties_add_bool(group, C.K_DEFAULT_PREFIX .. opt.key, T.t("label_" .. opt.key)))
   end
   obs.obs_properties_add_int_slider(group, C.K_DEFAULT_PREFIX .. C.SPEED_KEY, T.t("speed_label"), C.SPEED_MIN, C.SPEED_MAX, 1)
   local auto = obs.obs_properties_add_bool(group, C.K_AUTO_NEW, T.t("auto_new"))
+  R.watch(auto)
   obs.obs_property_set_long_description(auto, T.t("auto_new_desc"))
   local all = obs.obs_properties_add_button(group, "apply_all", T.t("apply_all"), function(p)
     U.safe(apply_all)
@@ -180,8 +181,10 @@ local function add_preview_group(props)
   local group = obs.obs_properties_create()
   local first = obs.obs_properties_add_bool(group, C.K_FIRST_FRAME, T.t("first_frame"))
   obs.obs_property_set_long_description(first, T.t("first_frame_desc"))
+  R.watch(first)
   local rewind = obs.obs_properties_add_bool(group, C.K_REWIND_ON_END, T.t("rewind"))
   obs.obs_property_set_long_description(rewind, T.t("rewind_desc"))
+  R.watch(rewind)
   obs.obs_properties_add_button(group, "prime_all", T.t("prime_all_btn"), button(prime_all))
   obs.obs_properties_add_group(props, "grp_preview", T.t("grp_preview"), obs.OBS_GROUP_NORMAL, group)
 end
@@ -211,10 +214,6 @@ function script_properties()
   add_preview_group(props)
   with_updater("build", props, cfg)
   obs.obs_properties_add_text(props, C.K_STATUS, T.t("status_label"), obs.OBS_TEXT_INFO)
-  obs.obs_properties_add_button(props, "refresh_rows", T.t("refresh"), function(p)
-    U.safe(R.refresh, cfg, p)
-    return true
-  end)
   return props
 end
 

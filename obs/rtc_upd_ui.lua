@@ -5,7 +5,7 @@
 -- (auto-chroma obs/ac_upd_ui.lua 에서 이식, 2026-12-03. 자동 적용 정책으로 바꿈: 자동 업데이트 켜면 확인 즉시 받아 두고 다음 시작 때 적용)
 -- 묶음: 현재 판 · 상태 줄(새 판 번호·게시 날짜·바뀐 점 요약) · `업데이트` · `버전 확인` · `자동 업데이트` · `이전 판으로 (다음 시작 때)`.
 -- `업데이트` 는 `버전 확인`(또는 자동 확인)이 더 높은 판을 찾았을 때만 켜진다(M.can_update).
--- OBS 스크립트 속성 창은 버튼을 누르거나 창을 다시 열 때만 새로 그려진다(properties-view ReloadProperties). 그래서 창을 열 때 미리 확인해 두고(rtc_upd prefetch)
+-- OBS 스크립트 속성 창은 버튼을 누르거나 창을 다시 열 때만 새로 그려진다(버튼 뒤에는 속성을 새로 만들지 않고 RefreshProperties, 창을 열 때만 build). 그래서 창을 처음 만들 때(OBS 를 켠 뒤 처음 열 때·스크립트 다시 불러올 때) 미리 확인해 두고(rtc_upd prefetch)
 --   '버전 확인'은 그 결과를 바로 보여 준다. 버튼 안에서 결과를 기다리면 Lua 타이머가 그래픽 스레드에서 같은 스크립트 잠금을 기다려 화면 그리기가 멈추므로 기다리지 않는다.
 -- 받기·풀기·타이머는 rtc_upd 만 한다(이 모듈에는 타이머·그래픽·파일 직접 접근 0). obs_data 쓰기는 속성 만들기·버튼 콜백(UI 스레드)에서만 한다.
 -- 방송 이벤트(UI 스레드)는 깃발만 바꾼다. 확인 시각 검사(on_event)는 이벤트 + CHECK_POLL_MS 타이머로 부른다(조용한 OBS 에서도 확인되게).
@@ -90,9 +90,19 @@ function M.new(env)
   end
 
   -- ---------- 버튼 (UI 스레드, 짧게: 시작만 하고 무거운 일은 rtc_upd 의 타이머 틱) ----------
-  local function on_press() st.note = nil; st.upd.press_update(); refresh(); return true end
-  local function on_check() st.note = nil; st.upd.check_now(); refresh(); return true end
-  local function on_rollback()   -- 다음 시작 때만 바뀐다: active ← previous(없으면 공장 판), 지금 판은 skip, 확인된 판으로
+  -- 버튼이 true 를 돌려주면 OBS 는 속성을 새로 만들지 않고 받은 props 그대로 다시 그린다(properties-view RefreshProperties).
+  -- 그래서 '업데이트' 켜짐은 build 가 아니라 여기서 그 props 에 바로 바꿔야 창을 다시 열지 않아도 보인다
+  local function refresh_with(props)
+    local on = refresh()
+    local press = props ~= nil and obs.obs_properties_get(props, KEY.press) or nil
+    if press ~= nil then obs.obs_property_set_enabled(press, on) end
+    if env.on_touch ~= nil then env.on_touch(props) end   -- 창의 다른 부분(개별 지정 목록)도 같이 최신으로
+    return true
+  end
+  local function on_auto_changed(props) return refresh_with(props) end
+  local function on_press(props) st.note = nil; st.upd.press_update(); return refresh_with(props) end
+  local function on_check(props) st.note = nil; st.upd.check_now(); return refresh_with(props) end
+  local function on_rollback(props)   -- 다음 시작 때만 바뀐다: active ← previous(없으면 공장 판), 지금 판은 skip, 확인된 판으로
     local s = store.read_state(env.dir)
     if s.active == "" then st.note = TEXT.already_core
     elseif st.upd.status().phase ~= IDLE_PHASE then st.note = TEXT.working
@@ -102,8 +112,7 @@ function M.new(env)
       s.active, s.previous, s.verified, s.pending = s.previous, "", true, ""
       st.note = store.write_state(env.dir, s) and TEXT.rolled:format(label) or TEXT.rolled_failed
     end
-    refresh()
-    return true
+    return refresh_with(props)
   end
 
   -- ---------- 이벤트 (UI 스레드, 깃발만) ----------
@@ -145,10 +154,10 @@ function M.new(env)
     obs.obs_properties_add_text(group, KEY.hint, LABEL.hint, obs.OBS_TEXT_INFO)
     obs.obs_properties_add_button(group, KEY.check, LABEL.check, on_check)
     local press = obs.obs_properties_add_button(group, KEY.press, LABEL.press, on_press)
-    obs.obs_properties_add_bool(group, KEY.auto, LABEL.auto)
+    obs.obs_property_set_modified_callback(obs.obs_properties_add_bool(group, KEY.auto, LABEL.auto), on_auto_changed)
     obs.obs_properties_add_button(group, KEY.rollback, LABEL.rollback, on_rollback)
     obs.obs_properties_add_group(props, KEY.group, LABEL.group, obs.OBS_GROUP_NORMAL, group)
-    obs.obs_property_set_enabled(press, refresh())   -- 버튼을 누르면(true 를 돌려줌) OBS 가 창을 다시 그리며 여기서 다시 정한다
+    obs.obs_property_set_enabled(press, refresh())   -- 창을 열 때. 버튼을 누른 뒤에는 refresh_with 가 같은 props 에서 바꾼다
     -- 창을 그린 뒤 미리 확인해 둔다(글은 그리기 전 것 그대로 — 열자마자 '확인 중'이 뜨지 않게). 결과는 '버전 확인'을 누르면 바로 보인다
     if st.upd ~= nil then st.upd.prefetch() end
   end

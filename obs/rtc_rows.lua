@@ -5,6 +5,8 @@
 -- 개별 설정: 소스를 고르면 그 소스의 지금 값이 칸에 보이고, '이 소스에 적용'으로 그 소스에만 쓴다.
 --   전체 설정과 다르면 개별 지정으로 표시해 '모든 미디어 소스에 적용'이 건너뛴다(같으면 표시를 푼다).
 -- 목록: 개별 지정된 소스마다 ✕ 버튼 하나. 누르면 전체 설정 값으로 되돌리고 표시를 푼다.
+-- OBS 스크립트 창은 바깥(소스 속성 창)에서 소스가 바뀌어도 저절로 다시 그려지지 않는다(창은 처음 열 때 한 번 만들고, 닫아도 숨기기만 함).
+--   그래서 이 창에서 체크박스·드롭다운·버튼을 건드리면 목록도 같이 다시 만든다(M.touch·M.watch). 슬라이더는 끄는 중에 다시 그리면 드래그가 끊겨 제외.
 local obs = obslua
 local C = require("rtc_const")
 local U = require("rtc_util")
@@ -119,7 +121,21 @@ function M.bind(cfg, status_fn)
 end
 
 local function on_source_changed(props, prop, settings)
-  U.safe(load_selected, settings)
+  U.safe(rebuild, settings, top(props))   -- 고른 소스의 값을 칸에 옮기고 목록도 다시
+  return true
+end
+
+-- 이 창의 다른 칸·버튼을 건드렸을 때: 드롭다운 표시와 목록만 다시 만든다(개별 칸 값은 고치는 중일 수 있어 그대로)
+function M.touch(props)
+  if bound_cfg ~= nil and props ~= nil then U.safe(rebuild, bound_cfg, top(props), true) end
+  return true
+end
+local function on_touch(props) return M.touch(props) end
+-- 체크박스·드롭다운에 붙인다: 바꾸면 OBS 가 창을 다시 그리며(변경 콜백이 true) 목록이 최신이 된다
+function M.watch(prop) obs.obs_property_set_modified_callback(prop, on_touch) end
+
+local function on_refresh(props)
+  U.safe(rebuild, bound_cfg, top(props))
   return true
 end
 
@@ -142,7 +158,7 @@ function M.add_editor(cfg, props)
   local pick = obs.obs_properties_add_list(group, C.K_IND_SOURCE, T.t("source_label"), obs.OBS_COMBO_TYPE_LIST, obs.OBS_COMBO_FORMAT_STRING)
   fill_choices(cfg, pick)
   obs.obs_property_set_modified_callback(pick, on_source_changed)
-  for _, opt in ipairs(C.BOOL_OPTIONS) do obs.obs_properties_add_bool(group, ind_key(opt.key), T.t("label_" .. opt.key)) end
+  for _, opt in ipairs(C.BOOL_OPTIONS) do M.watch(obs.obs_properties_add_bool(group, ind_key(opt.key), T.t("label_" .. opt.key))) end
   obs.obs_properties_add_int_slider(group, ind_key(C.SPEED_KEY), T.t("speed_label"), C.SPEED_MIN, C.SPEED_MAX, 1)
   obs.obs_properties_add_button(group, "ind_apply", T.t("apply_this"), on_apply)
   obs.obs_properties_add_group(props, "grp_individual", T.t("grp_individual"), obs.OBS_GROUP_NORMAL, group)
@@ -170,19 +186,23 @@ local function fill_list(cfg, content)
   for n = 1, list_count do obs.obs_properties_add_button(content, C.LIST_PREFIX .. n, labels[n], on_revert) end
 end
 
--- '개별 지정된 소스' 묶음. '개별 설정' 바로 다음에 부른다
+-- '개별 지정된 소스' 묶음. '개별 설정' 바로 다음에 부른다. 맨 위 = 안내·'목록 새로고침'(다시 만들 때 지우지 않음), 그 아래 = 목록
 function M.add_list(cfg, props)
   local content = obs.obs_properties_create()
+  obs.obs_data_set_string(cfg, C.K_LIST_HINT, T.t("list_hint"))
+  obs.obs_properties_add_text(content, C.K_LIST_HINT, "", obs.OBS_TEXT_INFO)
+  obs.obs_properties_add_button(content, C.K_REFRESH, T.t("refresh"), on_refresh)
   fill_list(cfg, content)
   obs.obs_properties_add_group(props, C.K_LIST_GROUP, T.t("grp_list"), obs.OBS_GROUP_NORMAL, content)
 end
 
 -- 드롭다운(개별 표시)·개별 칸 값·목록을 다시 만든다. props = 맨 위 속성
 -- 개별 칸도 다시 읽는다: 고른 소스를 ✕ 나 전체 적용으로 바꿨는데 옛 값이 남아 있으면 '이 소스에 적용'이 옛 값을 다시 쓴다
-rebuild = function(cfg, props)
+-- keep_values = true 면 개별 칸 값은 그대로 둔다(다른 칸을 건드렸을 뿐일 때)
+rebuild = function(cfg, props, keep_values)
   local pick = obs.obs_properties_get(props, C.K_IND_SOURCE)
   if pick ~= nil then fill_choices(cfg, pick) end
-  load_selected(cfg)
+  if not keep_values then load_selected(cfg) end
   local group = obs.obs_properties_get(props, C.K_LIST_GROUP)
   if group == nil then return end
   local content = obs.obs_property_group_content(group)

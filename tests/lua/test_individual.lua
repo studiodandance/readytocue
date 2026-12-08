@@ -150,6 +150,33 @@ check("스크립트가 쓴 값은 사용자 변경으로 안 봄", S.note_user_c
 obs.obs_data_set_bool(cfg, C.K_DEFAULT_PREFIX .. "looping", false)
 S.apply_defaults(cfg, S.collect_all(), "전체")
 
+-- 5-3. 바깥에서 바뀐 소스는 이 창을 건드리면 목록에 들어온다(OBS 는 같은 props 로 다시 그리므로 새로 만들지 않고 확인)
+local content = props.list[list_group_index()].content.list
+check("목록 묶음 맨 위 = 안내·'목록 새로고침'", content[1].name == C.K_LIST_HINT and content[2].name == C.K_REFRESH
+  and obs.obs_data_get_string(cfg, C.K_LIST_HINT):find("목록 새로고침", 1, true) ~= nil)
+R.refresh(cfg, props)   -- 앞 시험이 남긴 목록을 지금 상태로 맞추고 시작
+check("시작: 개별 지정 없음", #list_labels() == 0, table.concat(list_labels(), " | "))
+S.remember_all()
+user_edit(Cc, "looping", true)
+check("바깥 변경 직후에는 아직 목록에 없음(창이 다시 그려지기 전)", #list_labels() == 0, table.concat(list_labels(), " | "))
+local ind_loop = obs.obs_properties_get(props, C.K_IND_PREFIX .. "looping")
+obs.obs_data_set_bool(cfg, C.K_IND_PREFIX .. "looping", true)   -- 개별 칸을 고치는 중
+local before_loop = obs.obs_data_get_bool(cfg, C.K_IND_PREFIX .. "looping")
+check("개별 칸 체크박스에 변경 콜백이 붙음", ind_loop.modified ~= nil)
+check("체크박스를 바꾸면 창을 다시 그리라고 함(true)", ind_loop.modified(props.list[1].content, ind_loop, cfg) == true)
+check("체크박스를 건드리면 목록에 C 가 들어옴", #list_labels() == 1 and list_labels()[1]:find("C_엔딩", 1, true), table.concat(list_labels(), " | "))
+check("고치던 개별 칸 값은 그대로", obs.obs_data_get_bool(cfg, C.K_IND_PREFIX .. "looping") == before_loop)
+check("드롭다운에도 개별 표시", labels():find("C_엔딩" .. T.t("ind_mark"), 1, true) ~= nil, labels())
+user_edit(Cc, "looping", false)
+obs.click(props, C.K_REFRESH)
+check("'목록 새로고침'(목록 위)을 누르면 빠짐", #list_labels() == 0, table.concat(list_labels(), " | "))
+user_edit(A, "looping", true)
+select(B)
+check("드롭다운에서 소스를 고르기만 해도 목록이 새로", #list_labels() == 1 and list_labels()[1]:find("A_오프닝", 1, true), table.concat(list_labels(), " | "))
+check("R.touch 는 true(창 다시 그리기)", R.touch(props) == true)
+user_edit(A, "looping", false)
+R.refresh(cfg, props)
+
 -- 6. 고른 소스가 지워졌으면 첫 소스로
 obs.obs_data_set_string(cfg, C.K_IND_SOURCE, "uuid-gone")
 R.refresh(cfg, props)
