@@ -18,6 +18,7 @@ from pathlib import Path
 WS_PORT = 4455
 WIN_CONSOLE = {"encoding": "oem", "errors": "replace"}   # 윈도우 명령 출력은 한글 코드페이지(cp949)
 QUIT_WAIT_S = 60
+QUIT_TRIES = 3   # 윈도우: 닫기 신호를 보내는 횟수(프로젝터 같은 창이 먼저 닫힐 수 있음)
 IS_WINDOWS = sys.platform == "win32"
 PORTABLE_ROOT = Path(os.environ["RTC_OBS_PORTABLE"]) if os.environ.get("RTC_OBS_PORTABLE") else None
 START_TASK = "rtc_e2e_start"
@@ -97,12 +98,16 @@ class WinPortableHost:
                 if "|" in line and line.split("|", 1)[1].lower().startswith(mine)]
 
     def quit(self):
-        pids = self._pids()
-        if not pids:
-            return True
-        # /F 없이 = 창 닫기 신호 → OBS 가 정상 종료(장면 저장·script_unload)
-        self._run_in_desktop(QUIT_TASK, [f"taskkill /PID {pid}" for pid in pids])
-        return _wait_until(lambda: not self._pids(), QUIT_WAIT_S)
+        # /F 없이 = 창 닫기 신호 → OBS 가 정상 종료(장면 저장·script_unload).
+        # 신호는 창 하나에만 가므로 프로젝터 창이 열려 있으면 그 창만 닫힌다 → 꺼질 때까지 몇 번 보낸다
+        for _ in range(QUIT_TRIES):
+            pids = self._pids()
+            if not pids:
+                return True
+            self._run_in_desktop(QUIT_TASK, [f"taskkill /PID {pid}" for pid in pids])
+            if _wait_until(lambda: not self._pids(), QUIT_WAIT_S // QUIT_TRIES):
+                return True
+        return not self._pids()
 
     def is_running(self):
         out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq obs64.exe", "/NH"], capture_output=True, text=True,
