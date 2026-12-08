@@ -5,6 +5,11 @@
 Add each new version at the top as `## <version> — <YYYY-MM-DD>`. Up to three `- ` lines (80 characters each) are shown in OBS as the update note.
 한국어: 각 판의 설명은 GitHub 릴리스 노트에 영어·한국어로 함께 적습니다.
 
+## 1.2.2 — 2026-12-08
+- Updates: "Check version" button; "Update" turns on only if a newer one exists
+- "Check version" only checks; automatic checks still download on their own
+- Status line now says "You have the latest version" when up to date
+
 ## 1.2.1 — 2026-12-08
 - Fix: with "Close file when inactive" on, the preview could stay blank
 - Fix: such videos could also stop mid-clip instead of on the first frame

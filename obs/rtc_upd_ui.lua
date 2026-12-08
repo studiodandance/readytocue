@@ -3,14 +3,16 @@
 -- License: ReadyToCue License (LICENSE) — 무료 사용만 허락, 수정·재배포·판매 금지. 이 표기를 지우지 말 것.
 -- rtc_upd_ui.lua — readytocue 스크립트 창의 `업데이트` 묶음 + 업데이터 배선
 -- (auto-chroma obs/ac_upd_ui.lua 에서 이식, 2026-12-03. 자동 적용 정책으로 바꿈: 자동 업데이트 켜면 확인 즉시 받아 두고 다음 시작 때 적용)
--- 묶음: 현재 판 · 상태 줄(새 판 번호·게시 날짜·바뀐 점 요약) · `지금 받기` · `지금 확인` · `자동 업데이트` · `이전 판으로 (다음 시작 때)`.
+-- 묶음: 현재 판 · 상태 줄(새 판 번호·게시 날짜·바뀐 점 요약) · `업데이트` · `버전 확인` · `자동 업데이트` · `이전 판으로 (다음 시작 때)`.
+-- `업데이트` 는 `버전 확인`(또는 자동 확인)이 더 높은 판을 찾았을 때만 켜진다(M.can_update).
+-- OBS 스크립트 속성 창은 버튼을 누르거나 창을 다시 열 때만 새로 그려지므로(properties-view ReloadProperties), 확인 결과는 버튼을 한 번 더 누르면 보인다.
 -- 받기·풀기·타이머는 rtc_upd 만 한다(이 모듈에는 타이머·그래픽·파일 직접 접근 0). obs_data 쓰기는 속성 만들기·버튼 콜백(UI 스레드)에서만 한다.
 -- 방송 이벤트(UI 스레드)는 깃발만 바꾼다. 확인 시각 검사(on_event)는 이벤트 + CHECK_POLL_MS 타이머로 부른다(조용한 OBS 에서도 확인되게).
 -- 사용: ui = require("rtc_upd_ui").new(env)  → ui.defaults(settings) · ui.update(settings) · ui.load(settings) · ui.build(props, settings) · ui.unload()
 --   env = rtc_upd.new 의 env({ obs, dir(update 폴더), now, core_version, obs_version, stub_version }) + code_dir(RTC_CODE_DIR, 지금 뜬 판 폴더)
 local rtc_upd = require("rtc_upd")
 local offer = require("rtc_upd_offer")
-local store = require("rtc_upd_store")
+local default_store = require("rtc_upd_store")
 local T = require("rtc_i18n")
 
 local M = {}
@@ -22,7 +24,7 @@ local LABEL = { group = T.t("upd_group"), current = T.t("upd_current_label"), st
 local TEXT = {
   current = T.t("upd_current"), factory = T.t("upd_factory"), idle = T.t("upd_idle"), first_start = T.t("upd_first_start"),
   rolled = T.t("upd_rolled"), rolled_failed = T.t("upd_rolled_failed"), already_core = T.t("upd_already_core"),
-  working = T.t("upd_busy_ui"), core_label = T.t("upd_core_label"), hint = T.t("upd_hint"),
+  working = T.t("upd_busy_ui"), core_label = T.t("upd_core_label"), hint = T.t("upd_hint"), restart = T.t("upd_applied"),
 }
 local STARTED_EVENTS = { "STREAMING_STARTING", "STREAMING_STARTED", "RECORDING_STARTING", "RECORDING_STARTED", "VIRTUALCAM_STARTED", "REPLAY_BUFFER_STARTED" }
 local STOPPED_EVENTS = { "STREAMING_STOPPED", "RECORDING_STOPPED", "VIRTUALCAM_STOPPED", "REPLAY_BUFFER_STOPPED" }
@@ -30,8 +32,20 @@ local EVENT_PREFIX, EVENT_LOADED = "OBS_FRONTEND_EVENT_", "FINISHED_LOADING"
 local VERSION_DIR_PATTERN, OBS_VERSION_PATTERN, IDLE_PHASE = "/versions/(%d+%.%d+%.%d+)/?$", "^%d+%.%d+%.%d+", "idle"
 local CHECK_POLL_MS = 10000   -- 확인 시각(로드 60초 뒤·6시간마다)을 보는 간격. 실제 받기는 rtc_upd 가 한다
 
+-- 받아 두어 다음 시작 때 바뀔 판(지금 뜬 판과 다를 때). 없으면 nil
+function M.pending_version(running, state)
+  if state.active ~= "" and state.active ~= running then return state.active end
+  return nil
+end
+
+-- '업데이트' 버튼을 켤지: 받기·확인 중이 아니고, 아직 받지 않은 더 높은 판 안내(offered)가 있을 때
+function M.can_update(phase, state)
+  return phase == IDLE_PHASE and state.offered ~= nil
+end
+
 function M.new(env)
   local obs = env.obs
+  local store = env.store or default_store   -- 시험은 가짜 상태 파일을 넘긴다(rtc_upd 와 같은 env.store)
   local st = { cfg = nil, upd = nil, note = nil, first_version = nil, event_on = false, poll_on = false }
   local function poll() if st.upd ~= nil then st.upd.on_event() end end
   local ui = {}
@@ -55,20 +69,23 @@ function M.new(env)
     local from_dir = tostring(env.code_dir or ""):gsub("\\", "/"):match(VERSION_DIR_PATTERN)
     return from_dir or env.core_version, from_dir == nil
   end
-  local function status_text()
-    local live = st.upd.status().text
+  local function status_text(state, version)
     if st.note then return st.note end
-    if live ~= "" then return live end
+    local live = st.upd.status()
+    local pending = M.pending_version(version, state)
+    if live.phase == IDLE_PHASE and pending then return TEXT.restart:format(pending) end   -- 받아 둔 판이 있으면 다시 켜라는 안내가 먼저
+    if live.text ~= "" then return live.text end
     if st.first_version then return TEXT.first_start:format(st.first_version) end
-    local offered = store.read_state(env.dir).offered
-    return offered and offer.offer_text(offered) or TEXT.idle
+    return state.offered and offer.offer_text(state.offered) or TEXT.idle
   end
-  local function refresh()   -- 속성 만들기·버튼 콜백(UI 스레드)에서만: 글자를 설정에 쓴다
-    if st.cfg == nil or st.upd == nil then return end
+  local function refresh()   -- 속성 만들기·버튼 콜백(UI 스레드)에서만: 글자를 설정에 쓴다. 돌려줌: '업데이트' 버튼을 켤지
+    if st.cfg == nil or st.upd == nil then return false end
     local version, is_factory = running_version()
+    local state = store.read_state(env.dir)
     obs.obs_data_set_string(st.cfg, KEY.current, TEXT.current:format(version, is_factory and TEXT.factory or ""))
-    obs.obs_data_set_string(st.cfg, KEY.status, status_text())
+    obs.obs_data_set_string(st.cfg, KEY.status, status_text(state, version))
     obs.obs_data_set_string(st.cfg, KEY.hint, TEXT.hint)
+    return M.can_update(st.upd.status().phase, state)
   end
 
   -- ---------- 버튼 (UI 스레드, 짧게: 시작만 하고 무거운 일은 rtc_upd 의 타이머 틱) ----------
@@ -125,12 +142,12 @@ function M.new(env)
     obs.obs_properties_add_text(group, KEY.current, LABEL.current, obs.OBS_TEXT_INFO)
     obs.obs_properties_add_text(group, KEY.status, LABEL.status, obs.OBS_TEXT_INFO)
     obs.obs_properties_add_text(group, KEY.hint, LABEL.hint, obs.OBS_TEXT_INFO)
-    obs.obs_properties_add_button(group, KEY.press, LABEL.press, on_press)
     obs.obs_properties_add_button(group, KEY.check, LABEL.check, on_check)
+    local press = obs.obs_properties_add_button(group, KEY.press, LABEL.press, on_press)
     obs.obs_properties_add_bool(group, KEY.auto, LABEL.auto)
     obs.obs_properties_add_button(group, KEY.rollback, LABEL.rollback, on_rollback)
     obs.obs_properties_add_group(props, KEY.group, LABEL.group, obs.OBS_GROUP_NORMAL, group)
-    refresh()
+    obs.obs_property_set_enabled(press, refresh())   -- 버튼을 누르면(true 를 돌려줌) OBS 가 창을 다시 그리며 여기서 다시 정한다
   end
   function ui.unload()
     if st.event_on then obs.obs_frontend_remove_event_callback(on_event) end

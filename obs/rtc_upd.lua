@@ -21,6 +21,9 @@ M.STABLE_MANIFEST_URL = "https://github.com/studiodandance/readytocue/releases/l
 local DEFAULTS = { net = net, store = store, manifest = manifest, fs = fs, compile = loadstring }
 local FIRST_DELAY_S, CHECK_INTERVAL_S = 60, 6 * 3600
 local TICK_MS, VERIFY_DELAY_MS = 200, 30000
+-- '버전 확인'을 이 시간 안에 다시 누르면 새로 확인하지 않고 방금 결과를 보여 준다(속성 창은 저절로 새로 그려지지 않아 결과를 보려면 한 번 더 누른다)
+local RECENT_CHECK_S = 30
+local WHY_NOT_NEWER = "old"   -- rtc_upd_manifest.check 의 '지금 판보다 높지 않음' 코드
 local DL_DIR, MANIFEST_PART, PACK_PART, SESSION_FILE = "dl", "manifest.part", "pack.part", "session.txt"
 local PHASE_IDLE, PHASE_MANIFEST, PHASE_PACK, PHASE_UNPACK = "idle", "manifest", "pack", "unpack"
 local NOTE_SEPARATOR, STUB_START, STUB_OK = " / ", "start", "ok"   -- 뒤 둘 = 스텁이 session.txt 에 남기는 상태(rtc_stub.lua STATUS_START·STATUS_OK 와 같은 글자)
@@ -29,6 +32,7 @@ local TEXT = {
   checking = T.t("upd_checking"), downloading = T.t("upd_downloading"), unpacking = T.t("upd_unpacking"), internal = T.t("upd_internal"),
   no_offer = T.t("upd_no_offer"), failed = T.t("upd_failed"), working = T.t("upd_working"), applied = T.t("upd_applied"),
   unloaded = T.t("upd_unloaded"), refuse = T.t("upd_refuse"), stopped = T.t("upd_stopped"), none_yet = T.t("upd_none_yet"),
+  latest = T.t("upd_latest"),
 }
 
 function M.new(user_env)
@@ -118,8 +122,9 @@ function M.new(user_env)
     if not ok then
       st.manifest = nil
       record_check(nil, function(s) s.offered = nil end)
+      if code == WHY_NOT_NEWER then return go_idle(TEXT.latest:format(m.version)) end
       -- 이유는 코드로 번역한다(없는 코드면 영어 원문)
-      local arg = ({ old = ctx.active, min_obs = m.min_obs, min_stub = m.min_stub })[code]
+      local arg = ({ min_obs = m.min_obs, min_stub = m.min_stub })[code]
       local key = "upd_why_" .. tostring(code)
       local why = T.STRINGS.en[key] and (arg ~= nil and T.t(key, arg) or T.t(key)) or reason
       return go_idle(TEXT.no_offer .. why)
@@ -128,15 +133,16 @@ function M.new(user_env)
     local notes = #m.notes > 0 and table.concat(m.notes, NOTE_SEPARATOR) or "-"
     record_check(nil, function(s) s.offered = { version = m.version, date = m.released, note = notes } end)
     st.text = offer.offer_text({ version = m.version, date = m.released, note = notes })
-    -- 자동 업데이트(auto_check)가 켜져 있으면 확인 즉시 받아 둔다. 적용은 다음 OBS 시작 때 스텁이 한다
-    if (st.then_pack or st.test_press or st.auto_check) and not st.busy then return start_pack() end
+    -- 자동 확인(타이머)이고 자동 업데이트가 켜져 있으면 즉시 받아 둔다. 적용은 다음 OBS 시작 때 스텁이 한다.
+    -- '버전 확인'(손으로 확인)은 받지 않고 '업데이트' 버튼을 켠다
+    if (st.then_pack or st.test_press or (st.auto_check and not st.manual)) and not st.busy then return start_pack() end
     go_idle()
   end
-  local function start_manifest(then_pack)
+  local function start_manifest(then_pack, manual)
     if st.phase ~= PHASE_IDLE then return nil, TEXT.working end
     local job, why = ensure_dl() and env.net.start(st.url, dl_path(MANIFEST_PART), { test = st.test_mode })
     if not job then return fail(why) end
-    st.job, st.phase, st.then_pack, st.text = job, PHASE_MANIFEST, then_pack, TEXT.checking
+    st.job, st.phase, st.then_pack, st.manual, st.text = job, PHASE_MANIFEST, then_pack, manual == true, TEXT.checking
     set_timer(true)
     return true
   end
@@ -193,9 +199,12 @@ function M.new(user_env)
     abort_work()
     go_idle(TEXT.stopped)
   end
+  -- '버전 확인' 버튼. 돌려줌: true(확인 시작) | false(방금 확인함 — 그 결과를 보여 줌) | nil, 사유(진행 중·내려감)
   function u.check_now()
     if st.unloaded then return nil, TEXT.unloaded end
-    return start_manifest(false)
+    if st.phase ~= PHASE_IDLE then return nil, TEXT.working end
+    if st.last_check ~= nil and env.now() - st.last_check < RECENT_CHECK_S then return false end
+    return start_manifest(false, true)
   end
   function u.press_update()   -- UI 스레드의 버튼 콜백: 시작만 하고 무거운 일은 틱이 한다
     if st.unloaded then return nil, TEXT.unloaded end

@@ -1,0 +1,180 @@
+-- ReadyToCue — https://github.com/studiodandance/readytocue
+-- Copyright (c) 2026 studio dandance (studiodandance@gmail.com). All rights reserved.
+-- License: ReadyToCue License (LICENSE) — 무료 사용만 허락, 수정·재배포·판매 금지. 이 표기를 지우지 말 것.
+-- test_upd_buttons.lua — 업데이트 묶음의 '버전 확인'·'업데이트' 버튼(손으로 확인하면 받지 않고 버튼만 켬, 방금 확인한 결과 다시 보기)을 가짜 받기·상태로 확인
+-- 실행: luajit tests/lua/test_upd_buttons.lua <저장소 obs 폴더> <tests/lua 폴더>
+package.path = arg[1] .. "/?.lua;" .. arg[2] .. "/?.lua;" .. package.path
+obslua = require("fake_obs")   -- 모듈들이 불러올 때 obslua 를 읽으므로 먼저
+local obs = obslua
+local T = require("rtc_i18n")
+local upd_ui = require("rtc_upd_ui")
+
+local passed, failed = 0, 0
+local function check(name, ok, detail)
+  if ok then passed = passed + 1 else failed = failed + 1 end
+  print((ok and "PASS  " or "FAIL  ") .. name .. (detail and ("  " .. tostring(detail)) or ""))
+end
+
+local RUNNING, NEWER = "1.2.1", "1.2.2"
+
+-- ---------- 가짜 상태 파일(state.txt) ----------
+local function fresh_state()
+  return { active = "", previous = "", verified = true, pending = "", bad = {}, skip = {}, offered = nil, last_check = 0, last_error = "" }
+end
+local function copy(t)
+  if type(t) ~= "table" then return t end
+  local out = {}
+  for k, v in pairs(t) do out[k] = copy(v) end
+  return out
+end
+local state = fresh_state()
+local fake_store = {
+  read_state = function() return copy(state) end,
+  write_state = function(_, s) state = copy(s); return true end,
+  abort_unpack = function() end,
+  prune = function() end,
+  version_dir = function(dir, v) return dir .. "/versions/" .. v end,
+}
+
+-- ---------- 가짜 받기: start 를 부른 주소를 기록하고, poll 은 바로 끝남 ----------
+local started = {}
+local fake_net = {
+  start = function(url, out) local job = { url = url, out = out }; table.insert(started, job); return job end,
+  poll = function() return "done" end,
+  read_result = function() return "manifest" end,
+  cancel = function() end,
+}
+local function count_started(kind)
+  local n = 0
+  for _, job in ipairs(started) do if job.out:find(kind, 1, true) then n = n + 1 end end
+  return n
+end
+
+-- ---------- 가짜 매니페스트: 게시된 판(published)이 지금 판보다 높으면 통과 ----------
+local published = NEWER
+local fake_manifest = {
+  parse = function() return { version = published, released = "2026-12-09", notes = { "note" }, url = "pack-url", files = {}, pack = { size = 1 } } end,
+  check = function(m) if m.version == RUNNING then return nil, "old", "not newer" end return true end,
+}
+
+-- ---------- 시계·타이머 ----------
+local now_s = 100000   -- 자동 확인은 마지막 확인(0) 뒤 6시간이 지나야 하므로 그보다 큰 값에서 시작
+local timers = {}
+obs.timer_add = function(fn) timers[fn] = true end
+obs.timer_remove = function(fn) timers[fn] = nil end
+local function run_timers() for fn in pairs(timers) do fn() end end
+
+-- ---------- 업데이트 묶음을 띄우는 데 필요한 OBS 함수 ----------
+obs.obs_frontend_streaming_active = function() return false end
+obs.obs_frontend_recording_active = function() return false end
+obs.obs_frontend_virtualcam_active = function() return false end
+obs.obs_frontend_add_event_callback = function() end
+obs.obs_frontend_remove_event_callback = function() end
+obs.obs_get_version_string = function() return "32.2.2" end
+obs.obs_property_set_enabled = function(prop, on) prop.enabled = on end
+obs.obs_data_set_default_bool = function(d, k, v) if d.values[k] == nil then d.values[k] = v end end
+
+local ui = upd_ui.new({ obs = obs, dir = "/upd", now = function() return now_s end, core_version = RUNNING, obs_version = "32.2.2",
+  stub_version = 1, code_dir = "/rtc/core", store = fake_store, net = fake_net, manifest = fake_manifest,
+  fs = { mkdirs = function() return true end, remove = function() end, read = function() return "" end } })
+local cfg = obs.new_data()
+ui.defaults(cfg)
+obs.obs_data_set_bool(cfg, "upd_auto_check", true)   -- 자동 업데이트 켬(기본값)
+ui.load(cfg)
+
+local function open_window()   -- 스크립트 창을 열 때처럼 속성을 새로 만든다
+  local props = obs.obs_properties_create()
+  ui.build(props, cfg)
+  return props
+end
+local function press_enabled(props) return obs.obs_properties_get(props, "upd_press").enabled end
+local function status() return obs.obs_data_get_string(cfg, "upd_status") end
+
+-- 1) 처음: 아직 확인 안 함 → '업데이트' 꺼짐
+local props = open_window()
+check("버튼 이름: 버전 확인·업데이트", obs.obs_properties_get(props, "upd_check").desc == T.t("upd_check") and T.t("upd_check") == "버전 확인"
+  and obs.obs_properties_get(props, "upd_press").desc == "업데이트")
+check("처음에는 '업데이트' 꺼짐", press_enabled(props) == false)
+
+-- 2) '버전 확인' → 확인 중(창은 아직 결과를 모름) → 결과가 오면 다시 눌러 볼 때 '업데이트' 켜짐. 자동 업데이트가 켜져 있어도 받지 않는다
+obs.click(props, "upd_check")
+check("버전 확인을 누르면 매니페스트를 받음", count_started("manifest") == 1)
+props = open_window()
+check("확인 중에는 '업데이트' 꺼짐·확인 중 안내", press_enabled(props) == false and status() == T.t("upd_checking"), status())
+run_timers()
+check("손으로 확인하면 자동 업데이트가 켜져 있어도 팩을 받지 않음", count_started("pack") == 0)
+obs.click(props, "upd_check")
+check("방금 확인했으면 다시 받지 않음", count_started("manifest") == 1)
+props = open_window()
+check("새 판이 있으면 '업데이트' 켜짐", press_enabled(props) == true)
+check("상태 줄에 새 판·업데이트 안내", status():find("v" .. NEWER, 1, true) ~= nil and status():find("'업데이트'", 1, true) ~= nil, status())
+
+-- 3) '업데이트' → 팩을 받음, 받는 동안 '업데이트' 꺼짐
+obs.click(props, "upd_press")
+check("업데이트를 누르면 팩을 받음", count_started("pack") == 1)
+props = open_window()
+check("받는 동안 '업데이트' 꺼짐", press_enabled(props) == false)
+
+-- 4) 받는 중에 '버전 확인'을 누르면 새로 받지 않고 진행 상태만 보여 준다
+local job_count = #started
+obs.click(props, "upd_check")
+check("받는 중에는 버전 확인이 새로 받지 않음", #started == job_count)
+ui.unload()
+
+-- 5) 자동 확인(타이머)은 예전처럼 새 판을 바로 받아 둔다
+state = fresh_state()
+local ui2 = upd_ui.new({ obs = obs, dir = "/upd2", now = function() return now_s end, core_version = RUNNING, obs_version = "32.2.2",
+  stub_version = 1, code_dir = "/rtc/core", store = fake_store, net = fake_net, manifest = fake_manifest,
+  fs = { mkdirs = function() return true end, remove = function() end, read = function() return "" end } })
+local cfg2 = obs.new_data()
+ui2.defaults(cfg2)
+started = {}
+timers = {}
+ui2.load(cfg2)
+now_s = now_s + 61
+run_timers()   -- 확인 시각 점검(CHECK_POLL) → 매니페스트 받기 시작
+check("자동 확인은 매니페스트를 받음", count_started("manifest") == 1)
+run_timers()   -- 매니페스트 끝 → 자동 업데이트 켬이면 팩 받기
+check("자동 확인은 새 판을 바로 받아 둠", count_started("pack") == 1)
+ui2.unload()
+
+-- 6) 최신이면 '최신 판' 안내, '업데이트' 꺼짐
+state = fresh_state()
+published = RUNNING
+started = {}
+timers = {}
+local ui3 = upd_ui.new({ obs = obs, dir = "/upd3", now = function() return now_s end, core_version = RUNNING, obs_version = "32.2.2",
+  stub_version = 1, code_dir = "/rtc/core", store = fake_store, net = fake_net, manifest = fake_manifest,
+  fs = { mkdirs = function() return true end, remove = function() end, read = function() return "" end } })
+local cfg3 = obs.new_data()
+ui3.defaults(cfg3)
+ui3.load(cfg3)
+cfg = cfg3
+local p3 = obs.obs_properties_create()
+ui3.build(p3, cfg3)
+obs.click(p3, "upd_check")
+run_timers()
+p3 = obs.obs_properties_create()
+ui3.build(p3, cfg3)
+check("최신이면 '최신 판입니다' 안내", status() == T.t("upd_latest", RUNNING), status())
+check("최신이면 '업데이트' 꺼짐", press_enabled(p3) == false)
+now_s = now_s + 31
+obs.click(p3, "upd_check")
+check("30초가 지나면 버전 확인이 다시 확인함", count_started("manifest") == 2, count_started("manifest"))
+ui3.unload()
+
+-- 7) 받아 둔 판이 있으면 다시 켜라는 안내가 먼저, 순수 함수 확인
+check("받아 둔 판(지금과 다름) → 다시 켜기 대상", upd_ui.pending_version("1.2.0", { active = "1.2.1" }) == "1.2.1")
+check("받아 둔 판이 지금 판이면 대상 아님", upd_ui.pending_version("1.2.1", { active = "1.2.1" }) == nil)
+check("공장 판으로 뜬 채 받아 둔 것 없음", upd_ui.pending_version("1.2.1", { active = "" }) == nil)
+check("확인 중에는 업데이트 불가", upd_ui.can_update("manifest", { offered = { version = NEWER } }) == false)
+check("안내가 없으면 업데이트 불가", upd_ui.can_update("idle", {}) == false)
+
+-- 8) 영어(OBS 언어가 한국어가 아닐 때)
+T.set_locale("en-US")
+check("영어 버튼 이름", T.t("upd_check") == "Check version" and T.t("upd_press") == "Update")
+check("영어 최신 안내", T.t("upd_latest", RUNNING) == "You have the latest version (v1.2.1)")
+T.set_locale("ko-KR")
+
+print(string.format("== %d/%d 통과", passed, passed + failed))
+os.exit(failed == 0 and 0 or 1)
