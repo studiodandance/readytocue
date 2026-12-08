@@ -4,7 +4,7 @@
 """OBS 없이 luajit 으로 도는 Lua 단위 시험 묶음.
 - test_individual.lua: 전체 설정·개별 설정·개별 지정 목록(✕)·속성 창 자동 지정(가짜 obslua = tests/lua/fake_obs.lua)
 - test_utf8.lua: 깨진 UTF-8 거르기(스텁·rtc_upd_store)
-- test_prime.lua: 첫 화면 띄우기(잠깐 재생되면 다시 멈춤·쌓인 프레임 비우기)·컷 검은 프레임 덮기
+- test_prime.lua: 첫 화면 띄우기(잠깐 재생되면 다시 멈춤·쌓인 프레임 비우기·파일이 열릴 때까지 기다림·닫혀 빈 화면 다시 띄우기)·컷 검은 프레임 덮기
 
 실행: pytest tests/test_lua.py   (luajit 필요: brew install luajit)
 """

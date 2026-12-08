@@ -1,7 +1,7 @@
 -- ReadyToCue — https://github.com/studiodandance/readytocue
 -- Copyright (c) 2026 studio dandance (studiodandance@gmail.com). All rights reserved.
 -- License: ReadyToCue License (LICENSE) — 무료 사용만 허락, 수정·재배포·판매 금지. 이 표기를 지우지 말 것.
--- test_prime.lua — 첫 화면 띄우기(잠깐 재생되면 바로 다시 멈춤·쌓인 프레임 비우기)와 컷 검은 프레임 덮기를 가짜 OBS 로 확인
+-- test_prime.lua — 첫 화면 띄우기(잠깐 재생되면 바로 다시 멈춤·쌓인 프레임 비우기·파일이 열릴 때까지 기다림·닫혀 빈 화면 다시 띄우기)와 컷 검은 프레임 덮기를 가짜 OBS 로 확인
 -- 실행: luajit tests/lua/test_prime.lua <저장소 obs 폴더> <tests/lua 폴더>
 package.path = arg[1] .. "/?.lua;" .. arg[2] .. "/?.lua;" .. package.path
 obslua = require("fake_obs")   -- 모듈들이 불러올 때 obslua 를 읽으므로 먼저
@@ -140,11 +140,13 @@ tick()
 check("끝난 뒤에는 다시 옮기지 않음", count(D, "seek") == seeks_end)
 obs.obs_source_show_preloaded_video = function(s) record(s, "show_preloaded"); s.width = 1920 end
 
--- 4) 사용자가 재생을 누르면(PLAYING) 손대지 않는다
+-- 4) 첫 화면이 잡힌 뒤 사용자가 재생을 누르면(PLAYING) 손대지 않는다
+--    (일시정지가 잡히기 전의 PLAYING 은 파일이 열리며 저절로 풀린 것으로 보고 다시 멈춘다 → 7)
 P.reset()
 local E = media("E", "uuid-e")
 preview.items = { E }
 P.scan_now(cfg)
+tick()
 tick(function() E.state, E.time = obs.OBS_MEDIA_STATE_PLAYING, 500 end)
 tick(function() E.time = 533 end)
 check("재생을 누르면 다시 멈추지 않음", count(E, "seek") == 1 and E.state == obs.OBS_MEDIA_STATE_PLAYING)
@@ -205,6 +207,66 @@ P.reset()
 G.active = true
 emit(G, "media_restart")
 check("reset 뒤에는 준비해 둔 덮기도 지워짐", count(G, "show_preloaded") == 1)
+
+-- 7) 파일을 여는 중(상태 NONE)이면 기다린다. 열리자마자 재생되면 다시 멈추고 쌓인 프레임을 비운다
+--    ('비활성 시 파일 닫기'가 켜져 있으면 미리보기에 올 때마다 파일을 다시 연다)
+local real_restart, real_play_pause = obs.obs_source_media_restart, obs.obs_source_media_play_pause
+local opening = true
+obs.obs_source_media_restart = function(s) record(s, "restart"); s.state, s.time = obs.OBS_MEDIA_STATE_NONE, 0 end
+obs.obs_source_media_play_pause = function(s, pause)
+  record(s, "pause")
+  if not opening then s.state = pause and obs.OBS_MEDIA_STATE_PAUSED or obs.OBS_MEDIA_STATE_PLAYING end
+end
+P.reset()
+obs.logs = {}
+local L = media("L", "uuid-l")
+preview.items = { L }
+P.scan_now(cfg)
+tick(); tick(); tick()
+check("파일을 여는 중이면 일을 끝내지 않고 기다림", count(L, "restart") == 1 and count(L, "pause") == 1 and not has_log("first frame shown: L"))
+opening = false
+tick(function() L.state, L.time = obs.OBS_MEDIA_STATE_PLAYING, 100 end)   -- 열리면서 일시정지가 풀려 재생됨
+check("열리자마자 재생되면 다시 멈춤", count(L, "pause") == 2 and L.state == obs.OBS_MEDIA_STATE_PAUSED and L.time == 0)
+tick()
+check("다시 멈춘 뒤 0초 화면이 잡히면 쌓인 프레임을 비움", count(L, "flush") == 1)
+for _ = 1, math.ceil(C.PRIME_WATCH_MS / C.TICK_MS) + 1 do tick() end
+check("그 뒤 지켜보기를 마치고 '첫 화면' 로그", has_log("first frame shown: L"))
+
+-- 8) 끝내 열리지 않으면 PRIME_OPEN_WAIT_MS 뒤 그만두고, 곧바로 다시 시도한 것은 실패로 세어 멈춘다
+opening = true
+P.reset()
+obs.logs = {}
+local M2 = media("M2", "uuid-m2")
+preview.items = { M2 }
+P.scan_now(cfg)
+for _ = 1, math.ceil(C.PRIME_OPEN_WAIT_MS / C.TICK_MS) + 1 do tick() end
+check("열리지 않으면 그만두고 로그", has_log("file did not open in time: M2"))
+for _ = 1, math.ceil(10000 / C.TICK_MS) do tick() end
+check("열리지 않는 파일은 다시 여러 번 시도하지 않음", count(M2, "restart") == 1, count(M2, "restart"))
+opening = false
+obs.obs_source_media_restart, obs.obs_source_media_play_pause = real_restart, real_play_pause
+
+-- 9) 멈춰 있어도 화면이 비었거나(파일이 닫힘) 0초가 아닌 곳에 멈춰 있으면 다시 띄운다
+P.reset()
+local N = media("N", "uuid-n")
+N.state, N.time = obs.OBS_MEDIA_STATE_PAUSED, 0
+preview.items = { N }
+P.scan_now(cfg)
+check("0초 화면이 보이는 채로 멈춰 있으면 그대로 둠", count(N, "restart") == 0)
+N.width = 0
+P.scan_now(cfg)
+check("멈춰 있지만 화면이 비었으면 다시 띄움", count(N, "restart") == 1)
+local O = media("O", "uuid-o")
+O.state, O.time = obs.OBS_MEDIA_STATE_PAUSED, 1633
+preview.items = { O }
+P.scan_now(cfg)
+check("0초가 아닌 곳에 멈춰 있으면 다시 띄움", count(O, "restart") == 1 and O.time == 0)
+local Q = media("Q", "uuid-q")
+Q.state, Q.time, Q.width = obs.OBS_MEDIA_STATE_PAUSED, 1633, 0
+obs.obs_data_set_bool(Q.settings, C.KEY_RESTART_ON_ACTIVATE, false)
+preview.items = { Q }
+P.scan_now(cfg)
+check("'활성화되면 다시 시작'이 꺼진 소스는 멈춘 곳 그대로 둠", count(Q, "restart") == 0)
 
 print(string.format("== %d/%d 통과", passed, passed + failed))
 os.exit(failed == 0 and 0 or 1)

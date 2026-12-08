@@ -48,6 +48,7 @@ M.HOTKEY_PRIME_ALL = "readytocue.prime_all"
 M.TICK_MS = 33
 M.SCAN_EVERY_TICKS = 9
 M.PRIME_WATCH_MS = 1000     -- 첫 화면을 띄운 뒤 이 시간 동안 매 점검마다 재생되는지 본다
+M.PRIME_OPEN_WAIT_MS = 3000 -- 띄운 뒤 파일이 열려 일시정지 상태가 될 때까지 기다리는 최대 시간('비활성 시 파일 닫기'면 보일 때마다 다시 연다)
 M.PRIME_PLAYING_MS = 60     -- 커서가 이보다 크고 늘고 있으면 재생 중(멈춘 뒤 커서는 0~2프레임 사이에서 흔들림)
 M.PRIME_SETTLE_CHECKS = 1   -- 다시 멈춘 뒤 커서가 이만큼 연속 작으면 0초 화면이 잡힌 것 → 쌓인 프레임 비우기
 M.PRIME_COOLDOWN_MS = 1500

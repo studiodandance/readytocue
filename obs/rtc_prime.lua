@@ -14,7 +14,7 @@ local S = require("rtc_sources")
 
 local M = {}
 
-local jobs = {}            -- uuid -> { step, started_ms, rewind, cursor, flush, calm, flushed }
+local jobs = {}            -- uuid -> { step, started_ms, rewind, ready, cursor, flush, calm, flushed }
 local last_prime_ms = {}   -- uuid -> 마지막으로 첫 화면을 띄운 시각
 local fails = {}           -- uuid -> 띄웠는데 곧바로 다시 빈 횟수(파일 오류로 무한 반복 방지)
 local tick_count = 0
@@ -62,6 +62,14 @@ local function is_idle(state)
   return state == obs.OBS_MEDIA_STATE_NONE or state == obs.OBS_MEDIA_STATE_STOPPED or state == obs.OBS_MEDIA_STATE_ENDED
 end
 
+-- 첫 화면이 필요한가: 멈춰 있지 않거나, 멈춰 있어도 화면이 비었거나 0초가 아닌 곳에 멈춘 경우.
+-- '비활성 시 파일 닫기'가 켜져 있으면 미리보기에서 빠질 때 파일이 닫혀 화면이 비는데 상태는 PAUSED 로 남는다
+local function needs_first_frame(source, state)
+  if is_idle(state) then return true end
+  if state ~= obs.OBS_MEDIA_STATE_PAUSED then return false end
+  return obs.obs_source_get_width(source) == 0 or obs.obs_source_media_get_time(source) > C.PRIME_PLAYING_MS
+end
+
 -- 띄울 이유: REASON_PREVIEW(송출 전 미리보기) / REASON_REWIND(끝난 뒤 첫 화면) / nil
 local function reason_for(cfg, source, in_preview)
   local first_frame = obs.obs_data_get_bool(cfg, C.K_FIRST_FRAME)
@@ -71,7 +79,7 @@ local function reason_for(cfg, source, in_preview)
   local has_file, restarts = file_settings(source)
   if not has_file then return nil end
   -- '활성화되면 다시 시작'이 꺼진 소스는 송출로 넘어가도 처음부터 재생되지 않으므로 멈춰 두면 안 된다
-  if first_frame and in_preview and restarts and is_idle(state) and not obs.obs_source_active(source) then
+  if first_frame and in_preview and restarts and needs_first_frame(source, state) and not obs.obs_source_active(source) then
     return C.REASON_PREVIEW
   end
   if rewind and state == obs.OBS_MEDIA_STATE_ENDED then return C.REASON_REWIND end
@@ -105,7 +113,26 @@ local function step_job(uuid, job, source, now)
     job.step = 2
     return true
   end
-  if obs.obs_source_media_get_state(source) ~= obs.OBS_MEDIA_STATE_PAUSED then return false end   -- 사용자가 재생을 눌렀으면 손대지 않는다
+  local state = obs.obs_source_media_get_state(source)
+  if not job.ready then
+    -- 파일을 여는 중이면(상태가 아직 NONE·ENDED 등) 기다린다. 열리자마자 재생되면(PLAYING) 다시 멈춘다.
+    -- 일시정지가 잡힌 때부터 PRIME_WATCH_MS 동안 지켜본다
+    if state == obs.OBS_MEDIA_STATE_PAUSED then
+      job.ready, job.started_ms = true, now
+    else
+      if now - job.started_ms >= C.PRIME_OPEN_WAIT_MS then
+        last_prime_ms[uuid] = now   -- 곧바로 다시 시도하면 실패로 세어 PRIME_MAX_FAILS 에서 멈춘다(열리지 않는 파일)
+        U.log("file did not open in time: %s", obs.obs_source_get_name(source))
+        return false
+      end
+      if state == obs.OBS_MEDIA_STATE_PLAYING then
+        pause_at_start(source)
+        job.flush, job.calm = true, 0
+      end
+      return true
+    end
+  end
+  if state ~= obs.OBS_MEDIA_STATE_PAUSED then return false end   -- 사용자가 재생을 눌렀으면 손대지 않는다
   local cursor = obs.obs_source_media_get_time(source)
   local playing = job.cursor ~= nil and cursor > job.cursor and cursor > C.PRIME_PLAYING_MS
   job.cursor = cursor

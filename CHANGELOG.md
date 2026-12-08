@@ -5,6 +5,11 @@
 Add each new version at the top as `## <version> — <YYYY-MM-DD>`. Up to three `- ` lines (80 characters each) are shown in OBS as the update note.
 한국어: 각 판의 설명은 GitHub 릴리스 노트에 영어·한국어로 함께 적습니다.
 
+## 1.2.1 — 2026-12-08
+- Fix: with "Close file when inactive" on, the preview could stay blank
+- Fix: such videos could also stop mid-clip instead of on the first frame
+- Waits for OBS to reopen the file before pausing on the first frame
+
 ## 1.2.0 — 2026-12-08
 - Preview no longer plays briefly before stopping on the first frame
 - No black frame on cut: the first frame covers OBS's restart blank
