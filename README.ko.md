@@ -4,7 +4,7 @@
 
 ReadyToCue는 OBS Studio용 무료 Lua 스크립트입니다. 라이브커머스, 예배 송출, e스포츠 쉬는 시간 화면, 토크쇼, 행사 영상 송출처럼 영상 클립을 많이 거는 방송을 위해 만들었습니다.
 
-![ReadyToCue 적용 전후의 OBS 스튜디오 모드: 적용 전에는 미리보기가 비어 있고, 적용 후에는 대기 중인 클립의 첫 화면이 보인다](docs/images/before-after.png)
+![ReadyToCue 없을 때와 켰을 때의 OBS 스튜디오 모드 비교: 다음 장면을 고르면 없을 때는 미리보기가 검정이고, 켜면 클립의 첫 화면이 바로 보인다](docs/images/demo.ko.gif)
 
 © 2026 **studio dandance(스튜디오 댄댄스)** · 모든 권리 보유 · 무료 사용 — [라이선스](LICENSE.ko.md) · [인스타그램 @studiodandance](https://www.instagram.com/studiodandance/)
 

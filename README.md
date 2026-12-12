@@ -4,7 +4,7 @@
 
 ReadyToCue is a free Lua script for OBS Studio, made for shows that cue many video clips: live commerce, church services, esports breaks, talk shows, event playback.
 
-![OBS Studio Mode without and with ReadyToCue: without it the preview is empty; with it the first frame of the cued clip is shown](docs/images/before-after.png)
+![OBS Studio Mode without and with ReadyToCue, side by side: when the next scene is picked, the preview stays black without it and shows the clip's first frame with it](docs/images/demo.gif)
 
 © 2026 **studio dandance** · All rights reserved · Free to use — [license](LICENSE) · [Instagram @studiodandance](https://www.instagram.com/studiodandance/)
 
